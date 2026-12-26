@@ -38,11 +38,13 @@ function form(title,fields,values,onSave,onDelete){
   if(f.t==='area')h=`<textarea name="${f.k}" rows="3">${esc(v)}</textarea>`;
   else if(f.t==='select')h=`<select name="${f.k}">${f.o.map(([a,b])=>`<option value="${esc(a)}" ${String(a)===String(v)?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
   else if(f.t==='multi')h=`<div class="row">${f.o.map(([a,b])=>`<label class="row"><input type="checkbox" name="${f.k}" value="${esc(a)}" ${(v||[]).map(String).includes(String(a))?'checked':''}>${esc(b)}</label>`).join('')||'<span class="muted">Noch nichts vorhanden</span>'}</div>`;
+  else if(f.t==='rate')h=`<input type="hidden" name="${f.k}" value="${esc(v)}">${pill(v,n=>`data-rate="${n}"`)}`;
   else if(f.t==='check')h=`<input type="checkbox" name="${f.k}" ${v?'checked':''}>`;
   else h=`<input type="${f.t||'text'}" name="${f.k}" value="${esc(v)}" ${f.req?'required':''}>`;
   return `<label>${esc(f.l)}</label>${h}`}).join('')}
   <div class="row" style="margin-top:16px"><button class="primary">Speichern</button><button type="button" id="x">Abbrechen</button>${onDelete?'<button type="button" id="del">Löschen</button>':''}</div></form>`;
  dlg.querySelector('#x').onclick=()=>dlg.close();
+ dlg.querySelectorAll('[data-rate]').forEach(btn=>btn.onclick=()=>{const box=btn.parentElement,input=box.previousElementSibling,n=input.value===btn.dataset.rate?0:+btn.dataset.rate;input.value=n||'';[...box.children].forEach((x,i)=>{x.classList.toggle('on',i<n);x.setAttribute('aria-pressed',i+1===n)})});
  if(onDelete)dlg.querySelector('#del').onclick=()=>{if(confirm('Wirklich löschen?')){onDelete();done()}};
  dlg.querySelector('form').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target),out={};
   for(const f of fields)out[f.k]=f.t==='multi'?fd.getAll(f.k):f.t==='check'?fd.has(f.k):String(fd.get(f.k)||'').trim();
@@ -73,7 +75,7 @@ function editMantra(id){const m=S.mantras.find(x=>x.id===id)||{cat:CATS[0]};
 function editActivity(id){const a=S.activities.find(x=>x.id===id)||{kind:'gibt'};
  form('Aktivität',[{k:'name',l:'Name',req:1},{k:'cat',l:'Kategorie'},{k:'kind',l:'Wirkung',t:'select',o:[['gibt','Gibt Energie'],['raubt','Raubt Energie']]}],a,
   d=>upsert('activities',id,d),id&&(()=>remove('activities',id)))}
-function addEvent(){form('Moment festhalten',[{k:'act',l:'Aktivität',t:'select',o:[['','– nur Notiz –'],...S.activities.map(a=>[a.id,`${a.kind==='gibt'?'＋':'－'} ${a.name}`])]},{k:'energy',l:'Energie (freiwillig)',t:'select',o:[['','–'],...[1,2,3,4,5].map(n=>[n,n])]},{k:'mood',l:'Stimmung (freiwillig)',t:'select',o:[['','–'],...[1,2,3,4,5].map(n=>[n,n])]},{k:'note',l:'Notiz',t:'area'}],{},
+function addEvent(){form('Moment festhalten',[{k:'act',l:'Aktivität',t:'select',o:[['','– nur Notiz –'],...S.activities.map(a=>[a.id,`${a.kind==='gibt'?'＋':'－'} ${a.name}`])]},{k:'energy',l:'Energie (freiwillig)',t:'rate'},{k:'mood',l:'Stimmung (freiwillig)',t:'rate'},{k:'note',l:'Notiz',t:'area'}],{},
  d=>{const a=S.activities.find(x=>x.id===d.act);S.events.push({id:uid(),date:iso(),at:new Date().toTimeString().slice(0,5),name:a?.name||'',kind:a?.kind||'',...d})})}
 function editReminder(id){const r=S.reminders.find(x=>x.id===id);
  form(r.title,[{k:'on',l:'Aktiv',t:'check'},{k:'time',l:'Uhrzeit',t:'time',req:1},{k:'days',l:'Tage',t:'multi',o:DAYS}],r,d=>Object.assign(r,d))}
@@ -90,8 +92,13 @@ function habitRow(h){const v=S.log[iso()]?.[h.id];
  return `<div class="item"><div data-act="habit" data-id="${h.id}">${esc(h.name)}<div class="muted">${esc(info)}</div></div>${h.paused?'':`<div class="row">
  ${h.small?`<button class="${v==='klein'?'on':''}" data-act="log" data-id="${h.id}" data-v="klein" title="${esc(h.small)}">Klein</button>`:''}
  <button class="${v==='normal'?'on':''}" data-act="log" data-id="${h.id}" data-v="normal" aria-label="erledigt" title="${esc(h.normal)}">✓</button></div>`}</div>`}
-const scale=(key,val)=>`<div class="scale">${[1,2,3,4,5].map(n=>`<button class="${val==n?'on':''}" data-act="score" data-id="${key}" data-v="${n}">${n}</button>`).join('')}</div>`;
-function checkinCard(){const c=S.checkins[iso()]||{};return `<div class="card"><h2>Wie geht es dir?</h2><label>Energie</label>${scale('energy',c.energy)}<label>Stimmung</label>${scale('mood',c.mood)}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>`}
+// Bewertungsbalken mit fünf Segmenten
+const pill=(val,attrs)=>`<div class="pill">${[1,2,3,4,5].map(n=>`<button type="button" class="${n<=val?'on':''}" ${attrs(n)} aria-label="${n} von 5" aria-pressed="${val==n}"></button>`).join('')}</div>`;
+const ICONS={energy:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',mood:'<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0"/><path d="M9 9h.01M15 9h.01"/>'};
+const icon=k=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
+const rating=(key,val,q)=>`<div class="rating">${icon(key)}${pill(val,n=>`data-act="score" data-id="${key}" data-v="${n}"`)}<p>${q}</p></div>`;
+const dots=v=>'●'.repeat(Math.round(v))+'○'.repeat(5-Math.round(v));
+function checkinCard(){const c=S.checkins[iso()]||{};return `<div class="card"><h2>Dein Check-in</h2>${rating('energy',c.energy,'Wie viel Energie hast du?')}${rating('mood',c.mood,'Wie geht es dir?')}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>`}
 
 const views={
  '':()=>{const d=day(),m=todayMantra(),wd=String(new Date().getDay());
@@ -120,16 +127,16 @@ const views={
   <div class="card"><h2>Meine Selbstfürsorge-Ideen</h2>${S.selfcare.map(x=>`<div class="item"><div>${esc(x.text)}</div><button data-act="delCare" data-id="${x.id}" aria-label="löschen">✕</button></div>`).join('')}<button data-act="addCare">Hinzufügen</button></div>`},
  mood:()=>{const dates=[...Array(14)].map((_,i)=>iso(addDays(new Date(),i-13)));
   const line=(k,color,dash)=>{const p=dates.map((d,i)=>{const v=S.checkins[d]?.[k];return v?[20+i*23,110-v*20]:null}).filter(Boolean);return `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="${dash}" points="${p.join(' ')}"/>${p.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.5" fill="${color}"/>`).join('')}`};
-  return `<h1>Energie & Stimmung</h1>${checkinCard()}<div class="card"><h2>Letzte 14 Tage</h2><svg viewBox="0 0 340 120" role="img" aria-label="Verlauf">${[1,2,3,4,5].map(n=>`<line x1="14" x2="325" y1="${110-n*20}" y2="${110-n*20}" stroke="var(--line)"/><text x="0" y="${114-n*20}" font-size="10" fill="var(--muted)">${n}</text>`).join('')}${line('energy','var(--acc)','')}${line('mood','#b5653f','5 4')}</svg><div class="muted">━ Energie · <span style="color:#b5653f">┅ Stimmung</span></div></div>
-  <div class="card"><h2>Momente</h2><button class="primary" data-act="event">Moment festhalten</button>${S.events.slice(-20).reverse().map(e=>`<div class="item"><div>${e.kind?(e.kind==='gibt'?'＋ ':'－ '):''}${esc(e.name||'Notiz')}<div class="muted">${nice(e.date)} ${esc(e.at)}${e.energy?' · E '+esc(e.energy):''}${e.mood?' · S '+esc(e.mood):''} ${esc(e.note)}</div></div><button data-act="delEvent" data-id="${e.id}" aria-label="löschen">✕</button></div>`).join('')}</div>
+  return `<h1>Energie & Stimmung</h1>${checkinCard()}<div class="card"><h2>Letzte 14 Tage</h2><svg viewBox="0 0 340 120" role="img" aria-label="Verlauf">${[1,2,3,4,5].map(n=>`<line x1="14" x2="325" y1="${110-n*20}" y2="${110-n*20}" stroke="var(--line)"/>`).join('')}${line('energy','var(--acc)','')}${line('mood','#b5653f','5 4')}</svg><div class="muted">━ Energie · <span style="color:#b5653f">┅ Stimmung</span></div></div>
+  <div class="card"><h2>Momente</h2><button class="primary" data-act="event">Moment festhalten</button>${S.events.slice(-20).reverse().map(e=>`<div class="item"><div>${e.kind?(e.kind==='gibt'?'＋ ':'－ '):''}${esc(e.name||'Notiz')}<div class="muted">${nice(e.date)} ${esc(e.at)}${e.energy?' · Energie '+dots(+e.energy):''}${e.mood?' · Stimmung '+dots(+e.mood):''} ${esc(e.note)}</div></div><button data-act="delEvent" data-id="${e.id}" aria-label="löschen">✕</button></div>`).join('')}</div>
   <div class="card"><h2>Meine Aktivitäten</h2>${S.activities.map(a=>`<div class="item" data-act="activity" data-id="${a.id}"><div>${a.kind==='gibt'?'＋':'－'} ${esc(a.name)}<div class="muted">${esc(a.cat)}</div></div></div>`).join('')}<button data-act="activity">Hinzufügen</button></div>`},
  week:()=>{const from=iso(monday()),to=iso(addDays(monday(),6)),r=S.reviews[from]||{};
   const cs=Object.entries(S.checkins).filter(([d])=>d>=from&&d<=to).map(x=>x[1]);
-  const avg=k=>{const v=cs.map(c=>+c[k]).filter(Boolean);return v.length?(v.reduce((a,b)=>a+b)/v.length).toFixed(1).replace('.',','):'–'};
+  const avg=k=>{const v=cs.map(c=>+c[k]).filter(Boolean);return v.length?dots(v.reduce((a,b)=>a+b)/v.length):'–'};
   const top=kind=>{const c={};S.events.filter(e=>e.date>=from&&e.date<=to&&e.kind===kind).forEach(e=>c[e.name]=(c[e.name]||0)+1);return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,k])=>`${esc(n)} (${k}×)`).join(', ')||'–'};
   const q=[['good','Was hat mir diese Woche gutgetan?'],['drain','Was hat mir Energie geraubt?'],['proud','Worauf bin ich stolz?'],['next','Was möchte ich nächste Woche anders oder bewusster machen?']];
   const old=Object.keys(S.reviews).filter(k=>k!==from).sort().reverse();
-  return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie Ø ${avg('energy')} · Stimmung Ø ${avg('mood')}</p><p class="muted">Gab Energie: ${top('gibt')}<br>Raubte Energie: ${top('raubt')}</p><a href="#/mood">Verlauf ansehen</a></div>
+  return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Gab Energie: ${top('gibt')}<br>Raubte Energie: ${top('raubt')}</p><a href="#/mood">Verlauf ansehen</a></div>
   <div class="card">${q.map(([k,l])=>`<label>${l}</label><textarea rows="3" data-field="review" data-id="${k}">${esc(r[k])}</textarea>`).join('')}</div>
   ${old.map(k=>`<details class="card"><summary>Woche ab ${nice(k)}</summary>${q.map(([f,l])=>S.reviews[k][f]?`<div class="muted">${l}</div><p>${esc(S.reviews[k][f])}</p>`:'').join('')}</details>`).join('')}`},
  more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
