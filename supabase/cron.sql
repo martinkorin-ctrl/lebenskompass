@@ -1,10 +1,9 @@
--- NACH dem Bereitstellen der Funktion ausführen. Beide Platzhalter ersetzen.
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-select cron.schedule('innehalten-erinnerungen', '* * * * *', $$
+-- Ruft die Funktion jede Minute auf; das Geheimnis kommt aus der Tabelle "config"
+select cron.schedule('lebenskompass-erinnerungen', '* * * * *', $$
   select net.http_post(
-    url := 'https://DEINPROJEKT.supabase.co/functions/v1/reminders',
-    headers := '{"Content-Type":"application/json","x-cron-secret":"DEIN_CRON_SECRET"}'::jsonb,
+    url := 'https://ydrqffusbmqzfeamwjjl.supabase.co/functions/v1/reminders',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-cron-secret', (select value #>> '{}' from public.config where key = 'cron_secret')),
     body := '{"action":"tick"}'::jsonb
   );
 $$);

@@ -10,18 +10,8 @@
 Die App ist jetzt voll nutzbar, nur noch ohne Push. Am iPhone immer über das Symbol öffnen, denn Safari und die installierte App speichern getrennt.
 
 ## Teil 2: Push-Erinnerungen (Supabase)
-1. Auf supabase.com ein Projekt anlegen (Region Frankfurt).
-2. SQL Editor: Inhalt von `supabase/schema.sql` ausführen.
-3. Am Mac im Terminal `npx web-push generate-vapid-keys` ausführen (Node.js nötig). Den privaten Schlüssel nie ins GitHub-Repository legen.
-4. Edge Functions → Secrets anlegen:
-   - `VAPID_PUBLIC_KEY` und `VAPID_PRIVATE_KEY` (aus Schritt 3)
-   - `VAPID_SUBJECT`: `mailto:deine@mail.de`
-   - `ALLOWED_ORIGIN`: `https://DEINNAME.github.io` (ohne Pfad und ohne / am Ende)
-   - `CRON_SECRET`: eine lange zufällige Zeichenfolge
-5. Edge Functions → neue Funktion `reminders`, Code aus `supabase/functions/reminders/index.ts` einfügen, **"Verify JWT" ausschalten**, bereitstellen.
-6. In `supabase/cron.sql` Projektadresse und CRON_SECRET nur im SQL Editor einsetzen (nicht auf GitHub speichern) und ausführen.
-7. Auf GitHub `config.js` bearbeiten: `const PUSH_URL = "https://DEINPROJEKT.supabase.co/functions/v1/reminders";`
-8. Auf jedem Gerät: App zweimal neu öffnen → Mehr → Erinnerungen aktivieren → "Testnachricht senden".
+Ist im Projekt "Lebenskompass" eingerichtet (siehe Ordner `supabase/`).
+Auf jedem Gerät: App zweimal neu öffnen → Mehr → Erinnerungen aktivieren → "Testnachricht senden".
 
 ## Gut zu wissen
 - iPhone: Push geht ab iOS 16.4 und nur aus der App vom Home-Bildschirm.

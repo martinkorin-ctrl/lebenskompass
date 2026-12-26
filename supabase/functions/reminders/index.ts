@@ -3,10 +3,26 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (k: string) => Deno.env.get(k)!;
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
-webpush.setVapidDetails(env("VAPID_SUBJECT"), env("VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
+const ORIGIN = "https://martinkorin-ctrl.github.io";
+
+// Schlüssel liegen in der geschützten Tabelle "config"; VAPID-Schlüssel entstehen beim ersten Start
+async function read(key: string) {
+  const { data, error } = await db.from("config").select("value").eq("key", key).maybeSingle();
+  if (error) throw error;
+  return data?.value;
+}
+async function loadVapid() {
+  let v = await read("vapid");
+  if (!v) {
+    await db.from("config").upsert({ key: "vapid", value: webpush.generateVAPIDKeys() }, { onConflict: "key", ignoreDuplicates: true });
+    v = await read("vapid");
+  }
+  webpush.setVapidDetails(ORIGIN + "/lebenskompass/", v.publicKey, v.privateKey);
+  return v as { publicKey: string; privateKey: string };
+}
 
 const cors = {
-  "Access-Control-Allow-Origin": env("ALLOWED_ORIGIN"),
+  "Access-Control-Allow-Origin": ORIGIN,
   "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -63,12 +79,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const b = await req.json();
+    const vapid = await loadVapid();
     if (b.action === "tick") {
-      if (req.headers.get("x-cron-secret") !== env("CRON_SECRET")) return reply({ error: "verboten" }, 403);
+      if (req.headers.get("x-cron-secret") !== await read("cron_secret")) return reply({ error: "verboten" }, 403);
       await tick();
       return reply({ ok: true });
     }
-    if (b.action === "key") return reply({ publicKey: env("VAPID_PUBLIC_KEY") });
+    if (b.action === "key") return reply({ publicKey: vapid.publicKey });
     if (typeof b.deviceId !== "string" || typeof b.secret !== "string" || b.secret.length < 30) return reply({ error: "ungültig" }, 400);
 
     const { data: d, error } = await db.from("devices").select("*").eq("id", b.deviceId).maybeSingle();
