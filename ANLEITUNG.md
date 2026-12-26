@@ -1,4 +1,4 @@
-# Innehalten einrichten
+# Lebenskompass einrichten
 
 ## Teil 1: App online stellen (GitHub Pages)
 1. Auf github.com ein neues **öffentliches** Repository anlegen, z. B. `innehalten`.

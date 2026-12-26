@@ -1,4 +1,4 @@
-const CACHE = 'innehalten-v1';
+const CACHE = 'lebenskompass-v2';
 const FILES = ['./','index.html','styles.css','app.js','config.js','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   const d = e.data ? e.data.json() : {};
-  e.waitUntil(self.registration.showNotification(d.title || 'Innehalten', {body: d.body || '', icon: 'icons/icon-192.png', data: {url: d.url || '#/'}}));
+  e.waitUntil(self.registration.showNotification(d.title || 'Lebenskompass', {body: d.body || '', icon: 'icons/icon-192.png', data: {url: d.url || '#/'}}));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

@@ -157,7 +157,7 @@ const actions={
  addCare:()=>{const text=prompt('Was tut dir gut?')?.trim();if(text)S.selfcare.push({id:uid(),text})},
  delCare:id=>{if(confirm('Löschen?'))remove('selfcare',id)},delEvent:id=>{if(confirm('Löschen?'))remove('events',id)},
  breathe:()=>{const d=$('#dlg');d.innerHTML='<div style="text-align:center"><div class="breath"></div><p>Wenn der Kreis wächst, atme ein.<br>Wenn er schrumpft, atme aus.</p><button id="x">Fertig</button></div>';d.querySelector('#x').onclick=()=>d.close();d.showModal()},
- export:()=>{const {push,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`innehalten-${iso()}.json`;a.click()},
+ export:()=>{const {push,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`lebenskompass-${iso()}.json`;a.click()},
  push:togglePush,test:()=>api('test').then(()=>alert('Gesendet.')).catch(e=>alert(e.message))
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const {act,id,v}=el.dataset;

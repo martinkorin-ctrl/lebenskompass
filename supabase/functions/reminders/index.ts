@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
     }
     if (!d) return reply({ ok: true });
     if (b.action === "delete") { await db.from("devices").delete().eq("id", d.id); return reply({ ok: true }); }
-    if (b.action === "test") { await send(d, { title: "Innehalten", body: "Die Erinnerungen funktionieren.", url: "#/" }); return reply({ ok: true }); }
+    if (b.action === "test") { await send(d, { title: "Lebenskompass", body: "Die Erinnerungen funktionieren.", url: "#/" }); return reply({ ok: true }); }
     return reply({ error: "unbekannt" }, 400);
   } catch (e) {
     console.error(e);
