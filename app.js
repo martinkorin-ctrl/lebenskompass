@@ -29,8 +29,15 @@ function initial(){return{v:1,themes:[],habits:[],archive:{},
 
 let S;
 try{S=Object.assign(initial(),JSON.parse(localStorage.getItem(KEY))||{})}catch{S=initial()}
+// Einmalig: zwei weitere Ampelpunkte ergänzen (bleiben gelöscht, wenn man sie entfernt)
+function addPoints(){if(S.addedPoints)return;
+ for(const [id,name,icon] of [['selfcare','Hast du etwas Schönes für dich gemacht?','lotus'],['social','Hast du deine sozialen Kontakte gepflegt?','people']]){
+  const x=S.ampel.find(p=>p.name.toLowerCase()===name.toLowerCase());
+  if(x)x.icon=icon;else S.ampel.push({id,name,icon,home:true,paused:false})}
+ S.addedPoints=true}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
 const day=(d=iso())=>S.days[d]??={};
+addPoints();save();
 
 /* ---------- Formulare ---------- */
 function form(title,fields,values,onSave,onDelete){
@@ -101,8 +108,10 @@ const pill=(val,attrs)=>`<div class="pill">${[1,2,3,4,5].map(n=>`<button type="b
 const ICONS={energy:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',mood:'<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0"/><path d="M9 9h.01M15 9h.01"/>',
  sleep:'<path d="M20 14.5A8.5 8.5 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>',food:'<path d="M4 20 11 8q5 0 5 5z"/><path d="M14 10l5-6M14 10l7-2M14 10l1-7"/>',
  water:'<path d="M6 4h12l-1.500 16h-9z"/><path d="M7 11q2.500-2 5 0t5 0"/>',move:'<circle cx="13" cy="4" r="2"/><path d="m7 21 4-6-2-4 4-3 3 4h3M13 15l3 2v4M9 11l-3 2"/>',
- heart:'<path d="M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6z"/>',star:'<path d="m12 3 2.700 5.800 6.300.7-4.700 4.300 1.300 6.200-5.600-3.200L6.400 20l1.300-6.200L3 9.500l6.300-.7z"/>'};
-const ICON_NAMES=[['star','Stern'],['heart','Herz'],['energy','Blitz'],['mood','Gesicht'],['sleep','Mond'],['food','Karotte'],['water','Glas'],['move','Bewegung']];
+ heart:'<path d="M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6z"/>',lotus:'<path d="M12 3q-5 5 0 10 5-5 0-10z"/><path d="M5 6q-1 7 7 7 8 0 7-7-3 0-4.500 1.500M9.500 7.500Q8 6 5 6"/><path d="M4 13q-2 7 8 7t8-7M7 14q0 3 5 3t5-3"/>',
+ people:'<circle cx="16" cy="7" r="3.500"/><path d="M10.500 20q1-6 5.500-6t5.500 6"/><circle cx="6.500" cy="10" r="2.500"/><path d="M2 20q1-5 4.500-5 1.500 0 2.500.800"/>',
+ star:'<path d="m12 3 2.700 5.800 6.300.7-4.700 4.300 1.300 6.200-5.600-3.200L6.400 20l1.300-6.200L3 9.500l6.300-.7z"/>'};
+const ICON_NAMES=[['star','Stern'],['heart','Herz'],['energy','Blitz'],['mood','Gesicht'],['sleep','Mond'],['food','Karotte'],['water','Glas'],['move','Bewegung'],['lotus','Lotusblüte'],['people','Menschen']];
 const icon=k=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]||ICONS.star}</svg>`;
 const rating=(p,val)=>`<div class="rating">${icon(p.icon)}${pill(val,n=>`data-act="score" data-id="${p.id}" data-v="${n}"`)}<p>${esc(p.name)}</p></div>`;
 const dots=v=>'●'.repeat(Math.round(v))+'○'.repeat(5-Math.round(v));
@@ -200,7 +209,7 @@ async function importData(e){try{const d=JSON.parse(await e.target.files[0].text
  const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[]].flat().map(x=>x?.id);
  if(!ids.every(i=>/^[\w-]+$/.test(i)))throw 0;
  if(!confirm('Aktuelle Daten auf diesem Gerät ersetzen?'))return;
- S=Object.assign(initial(),d,{push:S.push});save();render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
+ S=Object.assign(initial(),d,{push:S.push});addPoints();save();render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
 
 /* ---------- Push ---------- */
 const supported=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
