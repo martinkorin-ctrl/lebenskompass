@@ -111,6 +111,7 @@ function checkinCard(){const c=S.checkins[iso()]||{};return `<div class="card"><
 // Verwaltungszeile: bearbeiten, für Startseite markieren, pausieren
 const controls=(kind,x)=>`<div class="row ctrl"><button class="${x.home!==false?'on':''}" data-act="home" data-id="${x.id}" data-v="${kind}" aria-pressed="${x.home!==false}">${x.home!==false?'★':'☆'} Startseite</button><button data-act="pause" data-id="${x.id}" data-v="${kind}">${x.paused?'Aktivieren':'Pausieren'}</button><button data-act="${kind==='habits'?'habit':'point'}" data-id="${x.id}">Bearbeiten</button></div>`;
 
+let manageOpen=false;
 const views={
  '':()=>{const m=todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false),th=S.themes.filter(t=>t.status==='aktiv').slice(0,3);
   return `<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Schön, dass du da bist.</h1>
@@ -128,9 +129,10 @@ const views={
   <div class="card"><h2>Gedanken und Erkenntnisse</h2><textarea id="note" rows="2"></textarea><button data-act="note" data-id="${id}">Festhalten</button>${(t.notes||[]).slice().reverse().map(n=>`<div class="item"><div>${esc(n.text)}<div class="muted">${nice(n.date)}</div></div></div>`).join('')}</div>`},
  habits:()=>`<h1>Habit-Tracker</h1>${[['fest','Feste'],['flexibel','Flexible'],['situativ','Situative']].map(([k,l])=>{const a=S.habits.filter(h=>h.type===k);return a.length?`<div class="card"><h2>${l}</h2>${a.map(h=>habitRow(h,true)).join('')}</div>`:''}).join('')}
   <p class="muted">★ = auf der Startseite sichtbar. Löschen kannst du unter „Bearbeiten“. Ausgelassene Tage sind völlig in Ordnung.</p><button class="primary" data-act="habit">Neue Gewohnheit</button>`,
- ampel:()=>{const c=S.checkins[iso()]||{},more=S.ampel.filter(p=>!p.paused&&!p.home);return `<h1>Achtsamkeitsampel</h1>
-  <div class="card"><h2>Meine Punkte</h2>${S.ampel.map(p=>`<div class="habit"><div class="item"><div>${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>
-  ${more.length?`<div class="card"><h2>Weitere Punkte heute</h2>${more.map(p=>rating(p,c[p.id])).join('')}</div>`:''}`},
+ ampel:()=>{const c=S.checkins[iso()]||{},act=S.ampel.filter(p=>!p.paused);return `<h1>Achtsamkeitsampel</h1>
+  <div class="card"><h2>Check-in</h2>${act.map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Noch keine aktiven Punkte.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>
+  <button data-act="manage" aria-expanded="${manageOpen}">${manageOpen?'Verwalten schließen':'Punkte verwalten'}</button><p></p>
+  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map(p=>`<div class="habit"><div class="item"><div>${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`},
  care:()=>{const d=day();return `<h1>Zeit für dich</h1>
   <div class="card"><h2>Bewusste Pause</h2><p>${esc(IMPULSE[Math.floor(Math.random()*IMPULSE.length)])}</p><button class="primary" data-act="breathe">Gemeinsam atmen</button></div>
   <div class="card"><h2>Was brauche ich gerade?</h2><div class="row">${['Ruhe','Bewegung','Nähe','Essen oder Trinken','Frische Luft','Abgrenzung','Freude'].map(n=>`<button class="${(d.needs||[]).includes(n)?'on':''}" data-act="need" data-v="${n}">${n}</button>`).join('')}</div></div>
@@ -166,6 +168,7 @@ function render(){const [name='',id]=location.hash.slice(2).split('/');
 
 const actions={
  theme:id=>editTheme(id),habit:id=>editHabit(id),habitFor:id=>editHabit(null,id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
+ manage:()=>{manageOpen=!manageOpen},
  point:id=>editPoint(id),
  tick:id=>{const l=S.log[iso()]??={};l[id]?delete l[id]:l[id]='normal'},
  home:(id,list)=>{const x=S[list].find(x=>x.id===id);x.home=x.home===false},
