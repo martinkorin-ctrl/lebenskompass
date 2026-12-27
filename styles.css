@@ -32,3 +32,8 @@ dialog::backdrop{background:#0008}
 .breath{width:150px;height:150px;border-radius:50%;background:var(--acc);opacity:.7;margin:24px auto;animation:b 10s ease-in-out infinite}
 @keyframes b{0%,100%{transform:scale(.6)}40%{transform:scale(1)}}
 svg{width:100%;height:auto}
+.habit{border-top:1px solid var(--line);padding-bottom:4px}.habit .item{border:0;justify-content:flex-start}.habit .grow{flex:1;min-width:0}
+.habit .ctrl{padding-bottom:8px}.ctrl button{font-size:.85rem;padding:6px 10px}
+button.check{width:32px;height:32px;flex:none;padding:0;border:2px solid var(--acc);border-radius:9px;background:transparent;font-weight:700}
+button.check.on{background:var(--acc);color:var(--bg)}
+nav a span svg{width:1.3rem;height:1.3rem;vertical-align:-.2rem;fill:none;stroke:currentColor;stroke-width:1.8}
