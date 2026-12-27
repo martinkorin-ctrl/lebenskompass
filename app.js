@@ -132,7 +132,7 @@ function habitWeek(){const start=addDays(monday(),7*weekOffset),dates=[0,1,2,3,4
 const views={
  '':()=>{const m=todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false),th=S.themes.filter(t=>t.status==='aktiv').slice(0,3);
   return `<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Schön, dass du da bist.</h1>
-  <div class="card"><div class="muted">Impuls für heute</div><p class="mantra">${esc(m?.text||'Füge dein erstes Mantra hinzu.')}</p><button data-act="newMantra">Anderer Impuls</button></div>
+  <div class="card"><h2>Impuls für heute</h2><p class="mantra">${esc(m?.text||'Füge dein erstes Mantra hinzu.')}</p><button data-act="newMantra">Anderer Impuls</button></div>
   <div class="card"><h2>Gute Gewohnheiten</h2>${hs.map(h=>habitRow(h)).join('')||'<p class="muted">Markiere im Habit-Tracker Gewohnheiten für die Startseite.</p>'}<a class="btn" href="#/habits">Habit-Tracker</a></div>
   ${checkinCard()}
   <div class="card"><h2>Aktuelle Lebensthemen</h2>${th.map(t=>`<div class="item"><a href="#/theme/${t.id}">${esc(t.title)}</a></div>`).join('')||'<p class="muted">Was beschäftigt dich gerade?</p>'}<a class="btn" href="#/themes">Alle Themen</a></div>
