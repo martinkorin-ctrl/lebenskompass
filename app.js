@@ -132,7 +132,7 @@ const views={
  ampel:()=>{const c=S.checkins[iso()]||{},act=S.ampel.filter(p=>!p.paused);return `<h1>Achtsamkeitsampel</h1>
   <div class="card"><h2>Check-in</h2>${act.map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Noch keine aktiven Punkte.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>
   <button data-act="manage" aria-expanded="${manageOpen}">${manageOpen?'Verwalten schließen':'Punkte verwalten'}</button><p></p>
-  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map(p=>`<div class="habit"><div class="item"><div>${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`},
+  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map((p,i)=>`<div class="habit"><div class="item"><div class="grow">${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div><button data-act="move" data-id="${p.id}" data-v="-1" aria-label="${esc(p.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="move" data-id="${p.id}" data-v="1" aria-label="${esc(p.name)} nach unten" ${i<S.ampel.length-1?'':'disabled'}>↓</button></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Mit ↑ ↓ änderst du die Reihenfolge. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`},
  care:()=>{const d=day();return `<h1>Zeit für dich</h1>
   <div class="card"><h2>Bewusste Pause</h2><p>${esc(IMPULSE[Math.floor(Math.random()*IMPULSE.length)])}</p><button class="primary" data-act="breathe">Gemeinsam atmen</button></div>
   <div class="card"><h2>Was brauche ich gerade?</h2><div class="row">${['Ruhe','Bewegung','Nähe','Essen oder Trinken','Frische Luft','Abgrenzung','Freude'].map(n=>`<button class="${(d.needs||[]).includes(n)?'on':''}" data-act="need" data-v="${n}">${n}</button>`).join('')}</div></div>
@@ -170,6 +170,7 @@ const actions={
  theme:id=>editTheme(id),habit:id=>editHabit(id),habitFor:id=>editHabit(null,id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
  manage:()=>{manageOpen=!manageOpen},
  point:id=>editPoint(id),
+ move:(id,step)=>{const i=S.ampel.findIndex(p=>p.id===id),j=i+Number(step);if(i>=0&&S.ampel[j])[S.ampel[i],S.ampel[j]]=[S.ampel[j],S.ampel[i]]},
  tick:id=>{const l=S.log[iso()]??={};l[id]?delete l[id]:l[id]='normal'},
  home:(id,list)=>{const x=S[list].find(x=>x.id===id);x.home=x.home===false},
  pause:(id,list)=>{const x=S[list].find(x=>x.id===id);x.paused=!x.paused},
