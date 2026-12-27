@@ -38,3 +38,11 @@ button.check{width:32px;height:32px;flex:none;padding:0;border:2px solid var(--a
 button.check.on{background:var(--acc);color:var(--bg)}
 nav a span svg{width:1.3rem;height:1.3rem;vertical-align:-.2rem;fill:none;stroke:currentColor;stroke-width:1.8}
 button:disabled{opacity:.35;cursor:default}
+button.star{background:transparent;color:var(--acc);font-size:1.3rem;padding:2px 6px;flex:none}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1}
+.weeknav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.weeknav button{font-size:1.3rem;padding:2px 14px}
+.cal{width:100%;border-collapse:collapse;table-layout:fixed}.cal th{font-size:.72rem;font-weight:400;color:var(--muted);padding:2px 0;line-height:1.3}
+.cal thead th:first-child{width:34%}.cal tbody th{text-align:left;color:var(--text);font-size:.85rem;padding:5px 4px 5px 0;overflow-wrap:anywhere}
+.cal th.today{color:var(--acc);font-weight:700}.cal td{text-align:center;border-top:1px solid var(--line)}.cal tbody th{border-top:1px solid var(--line)}
+.dot{display:inline-block;width:20px;height:20px;border-radius:6px;border:1.500px solid var(--line);background:var(--bg);vertical-align:middle}
+.dot.normal{background:var(--acc);border-color:var(--acc)}.dot.klein{border-color:var(--acc);background:linear-gradient(90deg,var(--acc) 50%,transparent 50%)}

@@ -102,7 +102,7 @@ function todayMantra(){const d=day();let m=S.mantras.find(x=>x.id===d.mantra&&!x
 const weekCount=id=>{let n=0;for(let i=0;i<7;i++)if(S.log[iso(addDays(monday(),i))]?.[id])n++;return n};
 function habitRow(h,manage){const v=S.log[iso()]?.[h.id];
  const info=[h.type==='situativ'?h.situation:h.type==='flexibel'?h.freq:'',h.time&&(h.time+(h.until?'–'+h.until:'')),weekCount(h.id)?`${weekCount(h.id)}× diese Woche`:'',h.paused?'pausiert':''].filter(Boolean).join(' · ');
- return `<div class="habit"><div class="item">${h.paused?'':`<button class="check ${v?'on':''}" data-act="tick" data-id="${h.id}" role="checkbox" aria-checked="${!!v}" aria-label="${esc(h.name)} erledigt">${v?'✓':''}</button>`}<div class="grow">${esc(h.name)}<div class="muted">${esc(info)}</div></div>${h.small&&!h.paused?`<button class="${v==='klein'?'on':''}" data-act="log" data-id="${h.id}" data-v="klein" title="${esc(h.small)}">Klein</button>`:''}</div>${manage===true?controls('habits',h):''}</div>`}
+ return `<div class="habit"><div class="item">${h.paused?'':`<button class="check ${v?'on':''}" data-act="tick" data-id="${h.id}" role="checkbox" aria-checked="${!!v}" aria-label="${esc(h.name)} erledigt">${v?'✓':''}</button>`}<div class="grow">${esc(h.name)}<div class="muted">${esc(info)}</div></div>${h.small&&!h.paused?`<button class="${v==='klein'?'on':''}" data-act="log" data-id="${h.id}" data-v="klein" title="${esc(h.small)}">Klein</button>`:''}${manage===true?`<button class="star" data-act="home" data-id="${h.id}" data-v="habits" aria-pressed="${h.home!==false}" aria-label="${esc(h.name)} auf der Startseite">${h.home!==false?'★':'☆'}</button>`:''}</div>${manage===true&&habitEdit?`<div class="row ctrl"><button data-act="pause" data-id="${h.id}" data-v="habits">${h.paused?'Aktivieren':'Pausieren'}</button><button data-act="habit" data-id="${h.id}">Bearbeiten</button></div>`:''}</div>`}
 // Bewertungsbalken mit fünf Segmenten
 const pill=(val,attrs)=>`<div class="pill">${[1,2,3,4,5].map(n=>`<button type="button" class="${n<=val?'on':''}" ${attrs(n)} aria-label="${n} von 5" aria-pressed="${val==n}"></button>`).join('')}</div>`;
 const ICONS={energy:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',mood:'<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0"/><path d="M9 9h.01M15 9h.01"/>',
@@ -120,7 +120,15 @@ function checkinCard(){const c=S.checkins[iso()]||{};return `<div class="card"><
 // Verwaltungszeile: bearbeiten, für Startseite markieren, pausieren
 const controls=(kind,x)=>`<div class="row ctrl"><button class="${x.home!==false?'on':''}" data-act="home" data-id="${x.id}" data-v="${kind}" aria-pressed="${x.home!==false}">${x.home!==false?'★':'☆'} Startseite</button><button data-act="pause" data-id="${x.id}" data-v="${kind}">${x.paused?'Aktivieren':'Pausieren'}</button><button data-act="${kind==='habits'?'habit':'point'}" data-id="${x.id}">Bearbeiten</button></div>`;
 
-let manageOpen=false;
+let manageOpen=false,habitEdit=false,habitView='list',weekOffset=0;
+// Wochenübersicht: aktive Gewohnheiten und alles, was in der Woche abgehakt wurde (auch Gelöschtes)
+function habitWeek(){const start=addDays(monday(),7*weekOffset),dates=[0,1,2,3,4,5,6].map(i=>iso(addDays(start,i))),today=iso();
+ const done=id=>dates.some(d=>S.log[d]?.[id]);
+ const rows=S.habits.filter(h=>!h.paused||done(h.id)).map(h=>({id:h.id,name:h.name}));
+ for(const id of new Set(dates.flatMap(d=>Object.keys(S.log[d]||{}))))if(!S.habits.some(h=>h.id===id))rows.push({id,name:(S.archive[id]?.name||'Entfernt')+' (gelöscht)'});
+ return `<div class="card"><div class="weeknav"><button data-act="week" data-v="-1" aria-label="Vorherige Woche">‹</button><strong>${nice(dates[0])} – ${nice(dates[6])} ${dates[6].slice(0,4)}</strong><button data-act="week" data-v="1" aria-label="Nächste Woche" ${weekOffset<0?'':'disabled'}>›</button></div>
+ ${rows.length?`<table class="cal"><thead><tr><th></th>${dates.map((d,i)=>`<th class="${d===today?'today':''}">${DAYS[i][1]}<br>${+d.slice(8)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th>${dates.map(d=>{const v=S.log[d]?.[r.id];return `<td><span class="dot ${v||''}" role="img" aria-label="${DAYS[dates.indexOf(d)][1]}: ${v==='klein'?'kleine Variante':v?'erledigt':'offen'}"></span></td>`}).join('')}</tr>`).join('')}</tbody></table><p class="muted">■ erledigt · ◧ kleine Variante</p>`:'<p class="muted">Noch keine Gewohnheiten.</p>'}
+ ${weekOffset?'<button data-act="week" data-v="0">Zur aktuellen Woche</button>':''}</div>`}
 const views={
  '':()=>{const m=todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false),th=S.themes.filter(t=>t.status==='aktiv').slice(0,3);
   return `<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Schön, dass du da bist.</h1>
@@ -136,8 +144,11 @@ const views={
   <div class="card"><h2>Gewohnheiten</h2>${hs.map(h=>habitRow(h)).join('')}<button data-act="habitFor" data-id="${id}">Hinzufügen</button></div>
   ${ms.length?`<div class="card"><h2>Mantras</h2>${ms.map(m=>`<p class="mantra">${esc(m.text)}</p>`).join('')}</div>`:''}
   <div class="card"><h2>Gedanken und Erkenntnisse</h2><textarea id="note" rows="2"></textarea><button data-act="note" data-id="${id}">Festhalten</button>${(t.notes||[]).slice().reverse().map(n=>`<div class="item"><div>${esc(n.text)}<div class="muted">${nice(n.date)}</div></div></div>`).join('')}</div>`},
- habits:()=>`<h1>Habit-Tracker</h1>${[['fest','Feste'],['flexibel','Flexible'],['situativ','Situative']].map(([k,l])=>{const a=S.habits.filter(h=>h.type===k);return a.length?`<div class="card"><h2>${l}</h2>${a.map(h=>habitRow(h,true)).join('')}</div>`:''}).join('')}
-  <p class="muted">★ = auf der Startseite sichtbar. Löschen kannst du unter „Bearbeiten“. Ausgelassene Tage sind völlig in Ordnung.</p><button class="primary" data-act="habit">Neue Gewohnheit</button>`,
+ habits:()=>{const head=`<h1>Habit-Tracker</h1><div class="seg">${[['list','Heute'],['week','Woche']].map(([k,l])=>`<button class="${habitView===k?'on':''}" data-act="view" data-v="${k}" aria-pressed="${habitView===k}">${l}</button>`).join('')}</div>`;
+  if(habitView==='week')return head+habitWeek();
+  return head+`${[['fest','Feste'],['flexibel','Flexible'],['situativ','Situative']].map(([k,l])=>{const a=S.habits.filter(h=>h.type===k);return a.length?`<div class="card"><h2>${l}</h2>${a.map(h=>habitRow(h,true)).join('')}</div>`:''}).join('')}
+  <div class="row"><button class="primary" data-act="habit">Neue Gewohnheit</button>${S.habits.length?`<button data-act="edit" aria-pressed="${habitEdit}">${habitEdit?'Fertig':'Bearbeiten'}</button>`:''}</div>
+  <p class="muted">★ = auf der Startseite. Ausgelassene Tage sind völlig in Ordnung.</p>`},
  ampel:()=>{const c=S.checkins[iso()]||{},act=S.ampel.filter(p=>!p.paused);return `<h1>Achtsamkeitsampel</h1>
   <div class="card"><h2>Check-in</h2>${act.map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Noch keine aktiven Punkte.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>
   <button data-act="manage" aria-expanded="${manageOpen}">${manageOpen?'Verwalten schließen':'Punkte verwalten'}</button><p></p>
@@ -161,7 +172,7 @@ const views={
   return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Gab Energie: ${top('gibt')}<br>Raubte Energie: ${top('raubt')}</p><a href="#/mood">Verlauf ansehen</a></div>
   <div class="card">${q.map(([k,l])=>`<label>${l}</label><textarea rows="3" data-field="review" data-id="${k}">${esc(r[k])}</textarea>`).join('')}</div>
   ${old.map(k=>`<details class="card"><summary>Woche ab ${nice(k)}</summary>${q.map(([f,l])=>S.reviews[k][f]?`<div class="muted">${l}</div><p>${esc(S.reviews[k][f])}</p>`:'').join('')}</details>`).join('')}`},
- more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
+ more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/themes">Lebensthemen</a></div><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
   <div class="card"><h2>Erinnerungen</h2><p class="muted">${pushStatus()}</p><button class="primary" data-act="push">${S.push.on?'Auf diesem Gerät ausschalten':'Auf diesem Gerät aktivieren'}</button>
   ${S.reminders.map(r=>`<div class="item" data-act="reminder" data-id="${r.id}"><div>${r.title}<div class="muted">${r.on?esc(r.time)+' Uhr':'aus'}</div></div><span>›</span></div>`).join('')}
   <label class="row"><input type="checkbox" data-field="neutral" ${S.push.neutral?'checked':''}> Neutrale Texte (keine Namen von Gewohnheiten an den Server)</label>
@@ -172,12 +183,12 @@ const views={
 
 function render(){const [name='',id]=location.hash.slice(2).split('/');
  $('#view').innerHTML=(views[name]||views[''])(id);
- $('#nav').innerHTML=[['','⌂','Heute'],['themes','◎','Themen'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['care','❀','Pause'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${name===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
+ $('#nav').innerHTML=[['','⌂','Heute'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${(['themes','theme','care','mantras','week'].includes(name)?'more':name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
  const imp=$('#imp');if(imp)imp.onchange=importData}
 
 const actions={
  theme:id=>editTheme(id),habit:id=>editHabit(id),habitFor:id=>editHabit(null,id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
- manage:()=>{manageOpen=!manageOpen},
+ manage:()=>{manageOpen=!manageOpen},edit:()=>{habitEdit=!habitEdit},view:(_,v)=>{habitView=v;weekOffset=0},week:(_,v)=>{weekOffset=+v?Math.min(0,weekOffset+Number(v)):0},
  point:id=>editPoint(id),
  move:(id,step)=>{const i=S.ampel.findIndex(p=>p.id===id),j=i+Number(step);if(i>=0&&S.ampel[j])[S.ampel[i],S.ampel[j]]=[S.ampel[j],S.ampel[i]]},
  tick:id=>{const l=S.log[iso()]??={};l[id]?delete l[id]:l[id]='normal'},
