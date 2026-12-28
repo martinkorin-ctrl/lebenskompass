@@ -23,7 +23,8 @@ function initial(){return{v:1,themes:[],habits:[],archive:{},
  activities:[['Spaziergang','Bewegung','gibt'],['Zeit mit lieben Menschen','Menschen','gibt'],['Lesen','Ruhe','gibt'],['Zu viele Termine','Alltag','raubt'],['Langes Scrollen','Medien','raubt']].map(([name,cat,kind])=>({id:uid(),name,cat,kind})),
  selfcare:['Eine Tasse Tee in Ruhe','Kurz an die frische Luft','Ein Lied ganz anhören'].map(t=>({id:uid(),text:t})),
  mantras:MANTRAS.map(([cat,text],i)=>({id:'m'+i,cat,text,fav:false,off:false,own:false})),
- days:{},reviews:{},
+ days:{},reviews:{},themeLog:{},themeDay:'',filter:null,
+ cats:[['body','Körper'],['mind','Geist'],['daily','Alltag']].map(([id,name])=>({id,name})),
  reminders:[['morgen','Guten Morgen','Womit möchtest du in den Tag gehen?','08:00','#/'],['pause','Kurze Pause','Magst du einmal durchatmen?','13:00','#/care'],['abend','Abendreflexion','Wie war dein Tag?','20:30','#/care'],['impuls','Dein Impuls','Ein Gedanke wartet auf dich.','11:00','#/']].map(([id,title,body,time,url])=>({id,title,body,time,url,on:false,days:[0,1,2,3,4,5,6]})),
  push:{deviceId:uid(),secret:uid()+uid(),on:false,neutral:true}}}
 
@@ -35,7 +36,13 @@ function addPoints(){if(S.addedPoints)return;
   const x=S.ampel.find(p=>p.name.toLowerCase()===name.toLowerCase());
   if(x)x.icon=icon;else S.ampel.push({id,name,icon,home:true,paused:false})}
  S.addedPoints=true}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
+// Lebensthemen je Tag festhalten: Status aller Themen, Wert nur für aktive. Der letzte Stand des Tages zählt;
+// Tage ohne Öffnen der App übernehmen den letzten Stand.
+function snapshot(){const today=iso(),last=S.themeLog[S.themeDay];
+ if(last&&S.themeDay<today)for(let d=addDays(new Date(S.themeDay+'T12:00'),1);iso(d)<today;d=addDays(d,1))S.themeLog[iso(d)]=structuredClone(last);
+ S.themeLog[today]=Object.fromEntries(S.themes.map(t=>[t.id,t.status==='aktiv'&&t.value?{status:t.status,value:+t.value}:{status:t.status}]));
+ S.themeDay=today}
+function save(){snapshot();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
 const day=(d=iso())=>S.days[d]??={};
 addPoints();save();
 
@@ -47,6 +54,7 @@ function form(title,fields,values,onSave,onDelete){
   else if(f.t==='select')h=`<select name="${f.k}">${f.o.map(([a,b])=>`<option value="${esc(a)}" ${String(a)===String(v)?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
   else if(f.t==='multi')h=`<div class="row">${f.o.map(([a,b])=>`<label class="row"><input type="checkbox" name="${f.k}" value="${esc(a)}" ${(v||[]).map(String).includes(String(a))?'checked':''}>${esc(b)}</label>`).join('')||'<span class="muted">Noch nichts vorhanden</span>'}</div>`;
   else if(f.t==='rate')h=`<input type="hidden" name="${f.k}" value="${esc(v)}">${pill(v,n=>`data-rate="${n}"`)}`;
+  else if(f.t==='range')h=`<input type="range" min="1" max="10" name="${f.k}" value="${esc(v)}" oninput="this.nextElementSibling.textContent=this.value"><output>${esc(v)}</output>`;
   else if(f.t==='check')h=`<input type="checkbox" name="${f.k}" ${v?'checked':''}>`;
   else h=`<input type="${f.t||'text'}" name="${f.k}" value="${esc(v)}" ${f.req?'required':''}>`;
   return `<label>${esc(f.l)}</label>${h}`}).join('')}
@@ -63,21 +71,15 @@ function done(){$('#dlg').close();save();render();syncPush()}
 const remove=(list,id)=>{const i=S[list].findIndex(x=>x.id===id);if(i>=0)S[list].splice(i,1)};
 function upsert(list,id,data){const x=S[list].find(x=>x.id===id);x?Object.assign(x,data):S[list].push({id:uid(),...data})}
 // Gelöschtes bleibt namentlich erhalten, damit frühere Einträge auswertbar sind
-function archive(list,id){const x=S[list].find(x=>x.id===id);if(x)S.archive[id]={name:x.name,list,deleted:iso()};remove(list,id)}
-const themeOpts=()=>S.themes.map(t=>[t.id,t.title]);
-
-function editTheme(id){const t=S.themes.find(x=>x.id===id)||{status:'aktiv'};
- form('Lebensthema',[{k:'title',l:'Titel',req:1},{k:'desc',l:'Beschreibung',t:'area'},{k:'why',l:'Warum ist mir das wichtig?',t:'area'},
-  {k:'status',l:'Status',t:'select',o:[['aktiv','Aktiv'],['pausiert','Pausiert'],['abgeschlossen','Abgeschlossen']]},{k:'horizon',l:'Zeitlicher Horizont (freiwillig)'},
-  {k:'mantras',l:'Passende Mantras',t:'multi',o:S.mantras.map(m=>[m.id,m.text])}],t,
-  d=>upsert('themes',id,{notes:t.notes||[],...d}),
-  id&&(()=>{remove('themes',id);S.habits.forEach(h=>{if(h.theme===id)h.theme=''});location.hash='#/themes'}))}
-function editHabit(id,theme){const h=S.habits.find(x=>x.id===id)||{type:'fest',days:['0','1','2','3','4','5','6'],theme};
- form('Gewohnheit',[{k:'name',l:'Name',req:1},{k:'normal',l:'Normale Variante (z. B. 15 Minuten)'},{k:'small',l:'Kleine Variante (z. B. 2 Minuten)'},
-  {k:'type',l:'Art',t:'select',o:[['fest','Fest (an bestimmten Tagen)'],['flexibel','Flexibel'],['situativ','Situativ']]},
-  {k:'days',l:'Tage (bei festen Gewohnheiten und Erinnerungen)',t:'multi',o:DAYS},{k:'freq',l:'Häufigkeit, falls flexibel (z. B. 3× pro Woche)'},
-  {k:'situation',l:'Situation (z. B. bei Stress)'},{k:'time',l:'Uhrzeit bzw. Beginn des Zeitfensters',t:'time'},{k:'until',l:'Ende des Zeitfensters',t:'time'},
-  {k:'remind',l:'Erinnern (zur Uhrzeit oben)',t:'check'},{k:'theme',l:'Lebensthema',t:'select',o:[['','–'],...themeOpts()]},{k:'home',l:'Auf der Startseite anzeigen',t:'check',def:true},{k:'paused',l:'Pausiert',t:'check'}],h,
+function archive(list,id){const x=S[list].find(x=>x.id===id);if(x)S.archive[id]={name:x.name||x.title,list,deleted:iso()};remove(list,id)}
+function editTheme(id){const t=S.themes.find(x=>x.id===id)||{};
+ form('Lebensthema',[{k:'title',l:'Titel',req:1},{k:'value',l:'Wie präsent ist es heute? (1–10)',t:'range',def:5},{k:'desc',l:'Beschreibung',t:'area'},{k:'why',l:'Warum ist mir das wichtig?',t:'area'},{k:'horizon',l:'Zeitlicher Horizont (freiwillig)'}],t,
+  d=>upsert('themes',id,{status:t.status||'aktiv',notes:t.notes||[],...d,value:+d.value}),
+  id&&(()=>{archive('themes',id);location.hash='#/themes'}))}
+function editHabit(id){const h=S.habits.find(x=>x.id===id)||{days:['0','1','2','3','4','5','6']};
+ form('Gewohnheit',[{k:'name',l:'Name',req:1},{k:'normal',l:'Beschreibung (z. B. 15 Minuten)'},{k:'cat',l:'Kategorie',t:'select',o:[['','Ohne Kategorie'],...S.cats.map(c=>[c.id,c.name])]},
+  {k:'days',l:'Tage für die Erinnerung',t:'multi',o:DAYS},{k:'time',l:'Uhrzeit bzw. Beginn des Zeitfensters',t:'time'},{k:'until',l:'Ende des Zeitfensters',t:'time'},
+  {k:'remind',l:'Erinnern (zur Uhrzeit oben)',t:'check'},{k:'home',l:'Auf der Startseite anzeigen',t:'check',def:true},{k:'paused',l:'Pausiert',t:'check'}],h,
   d=>upsert('habits',id,d),id&&(()=>archive('habits',id)))}
 function editPoint(id){const p=S.ampel.find(x=>x.id===id)||{icon:'star'};
  form('Punkt der Achtsamkeitsampel',[{k:'name',l:'Frage (z. B. Hatte ich Zeit für mich?)',req:1},{k:'icon',l:'Symbol',t:'select',o:ICON_NAMES},{k:'home',l:'Auf der Startseite anzeigen',t:'check',def:true},{k:'paused',l:'Pausiert',t:'check'}],p,
@@ -94,15 +96,17 @@ function editReminder(id){const r=S.reminders.find(x=>x.id===id);
  form(r.title,[{k:'on',l:'Aktiv',t:'check'},{k:'time',l:'Uhrzeit',t:'time',req:1},{k:'days',l:'Tage',t:'multi',o:DAYS}],r,d=>Object.assign(r,d))}
 
 /* ---------- Ansichten ---------- */
-let current=null;
-function pick(){const active=S.themes.filter(t=>t.status==='aktiv').flatMap(t=>t.mantras||[]);
- let pool=S.mantras.filter(m=>!m.off);pool=pool.flatMap(m=>m.fav||active.includes(m.id)?[m,m]:[m]);
+let sel=null; // im Kalender gewählter Tag (null = heute)
+const cur=()=>sel||iso();
+function pick(){const pool=S.mantras.filter(m=>!m.off).flatMap(m=>m.fav?[m,m]:[m]);
  return pool[Math.floor(Math.random()*pool.length)]}
 function todayMantra(){const d=day();let m=S.mantras.find(x=>x.id===d.mantra&&!x.off);if(!m){m=pick();d.mantra=m?.id;save()}return m}
 const weekCount=id=>{let n=0;for(let i=0;i<7;i++)if(S.log[iso(addDays(monday(),i))]?.[id])n++;return n};
-function habitRow(h,manage){const v=S.log[iso()]?.[h.id];
- const info=[h.type==='situativ'?h.situation:h.type==='flexibel'?h.freq:'',h.time&&(h.time+(h.until?'–'+h.until:'')),weekCount(h.id)?`${weekCount(h.id)}× diese Woche`:'',h.paused?'pausiert':''].filter(Boolean).join(' · ');
- return `<div class="habit"><div class="item">${h.paused?'':`<button class="check ${v?'on':''}" data-act="tick" data-id="${h.id}" role="checkbox" aria-checked="${!!v}" aria-label="${esc(h.name)} erledigt">${v?'✓':''}</button>`}<div class="grow">${esc(h.name)}<div class="muted">${esc(info)}</div></div>${h.small&&!h.paused?`<button class="${v==='klein'?'on':''}" data-act="log" data-id="${h.id}" data-v="klein" title="${esc(h.small)}">Klein</button>`:''}${manage===true?`<button class="star" data-act="home" data-id="${h.id}" data-v="habits" aria-pressed="${h.home!==false}" aria-label="${esc(h.name)} auf der Startseite">${h.home!==false?'★':'☆'}</button>`:''}</div>${manage===true&&habitEdit?`<div class="row ctrl"><button data-act="pause" data-id="${h.id}" data-v="habits">${h.paused?'Aktivieren':'Pausieren'}</button><button data-act="habit" data-id="${h.id}">Bearbeiten</button></div>`:''}</div>`}
+function habitRow(h){const v=S.log[iso()]?.[h.id];
+ const info=[h.time&&(h.time+(h.until?'–'+h.until:'')),weekCount(h.id)?`${weekCount(h.id)}× diese Woche`:'',h.paused?'pausiert':''].filter(Boolean).join(' · ');
+ return `<div class="habit"><div class="item">${h.paused?'':`<button class="check ${v?'on':''}" data-act="tick" data-id="${h.id}" role="checkbox" aria-checked="${!!v}" aria-label="${esc(h.name)} erledigt">${v?'✓':''}</button>`}<div class="grow">${esc(h.name)}<div class="muted">${esc(info)}</div></div><button class="star" data-act="home" data-id="${h.id}" data-v="habits" aria-pressed="${h.home!==false}" aria-label="${esc(h.name)} auf der Startseite">${h.home!==false?'★':'☆'}</button></div>${habitEdit?`<div class="row ctrl"><button data-act="pause" data-id="${h.id}" data-v="habits">${h.paused?'Aktivieren':'Pausieren'}</button><button data-act="habit" data-id="${h.id}">Bearbeiten</button></div>`:''}</div>`}
+const compactRow=h=>{const v=S.log[cur()]?.[h.id];return `<button class="hrow" data-act="tick" data-id="${h.id}" role="checkbox" aria-checked="${!!v}"><span class="box ${v?'on':''}">${v?'✓':''}</span>${esc(h.name)}</button>`};
+const groups=list=>[...S.cats,{id:'',name:'Ohne Kategorie'}].map(c=>({name:c.name,items:list.filter(h=>(S.cats.some(x=>x.id===h.cat)?h.cat:'')===c.id)})).filter(g=>g.items.length);
 // Bewertungsbalken mit fünf Segmenten
 const pill=(val,attrs)=>`<div class="pill">${[1,2,3,4,5].map(n=>`<button type="button" class="${n<=val?'on':''}" ${attrs(n)} aria-label="${n} von 5" aria-pressed="${val==n}"></button>`).join('')}</div>`;
 const ICONS={energy:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',mood:'<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0"/><path d="M9 9h.01M15 9h.01"/>',
@@ -116,43 +120,84 @@ const icon=k=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k
 const rating=(p,val)=>`<div class="rating">${icon(p.icon)}${pill(val,n=>`data-act="score" data-id="${p.id}" data-v="${n}"`)}<p>${esc(p.name)}</p></div>`;
 const dots=v=>'●'.repeat(Math.round(v))+'○'.repeat(5-Math.round(v));
 const homePoints=()=>S.ampel.filter(p=>!p.paused&&p.home);
-function checkinCard(){const c=S.checkins[iso()]||{};return `<div class="card"><h2>Check-in</h2>${homePoints().map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Markiere in der Achtsamkeitsampel Punkte für die Startseite.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>`}
+function checkinCard(title='Achtsamkeitsampel',points=homePoints()){const c=S.checkins[cur()]||{};return `<div class="card"><h2>${title}</h2>${points.map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Markiere in der Achtsamkeitsampel Punkte für die Startseite.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>`}
 // Verwaltungszeile: bearbeiten, für Startseite markieren, pausieren
 const controls=(kind,x)=>`<div class="row ctrl"><button class="${x.home!==false?'on':''}" data-act="home" data-id="${x.id}" data-v="${kind}" aria-pressed="${x.home!==false}">${x.home!==false?'★':'☆'} Startseite</button><button data-act="pause" data-id="${x.id}" data-v="${kind}">${x.paused?'Aktivieren':'Pausieren'}</button><button data-act="${kind==='habits'?'habit':'point'}" data-id="${x.id}">Bearbeiten</button></div>`;
 
-let manageOpen=false,habitEdit=false,habitView='list',weekOffset=0;
-// Wochenübersicht: aktive Gewohnheiten und alles, was in der Woche abgehakt wurde (auch Gelöschtes)
+let manageOpen=false,habitEdit=false,habitView='week',weekOffset=0,range='30',from='',to='';
+// Wochenansicht: antippen zum Abhaken; Gelöschtes bleibt sichtbar
 function habitWeek(){const start=addDays(monday(),7*weekOffset),dates=[0,1,2,3,4,5,6].map(i=>iso(addDays(start,i))),today=iso();
  const done=id=>dates.some(d=>S.log[d]?.[id]);
- const rows=S.habits.filter(h=>!h.paused||done(h.id)).map(h=>({id:h.id,name:h.name}));
- for(const id of new Set(dates.flatMap(d=>Object.keys(S.log[d]||{}))))if(!S.habits.some(h=>h.id===id))rows.push({id,name:(S.archive[id]?.name||'Entfernt')+' (gelöscht)'});
- return `<div class="card"><div class="weeknav"><button data-act="week" data-v="-1" aria-label="Vorherige Woche">‹</button><strong>${nice(dates[0])} – ${nice(dates[6])} ${dates[6].slice(0,4)}</strong><button data-act="week" data-v="1" aria-label="Nächste Woche" ${weekOffset<0?'':'disabled'}>›</button></div>
- ${rows.length?`<table class="cal"><thead><tr><th></th>${dates.map((d,i)=>`<th class="${d===today?'today':''}">${DAYS[i][1]}<br>${+d.slice(8)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th>${dates.map(d=>{const v=S.log[d]?.[r.id];return `<td><span class="dot ${v||''}" role="img" aria-label="${DAYS[dates.indexOf(d)][1]}: ${v==='klein'?'kleine Variante':v?'erledigt':'offen'}"></span></td>`}).join('')}</tr>`).join('')}</tbody></table><p class="muted">■ erledigt · ◧ kleine Variante</p>`:'<p class="muted">Noch keine Gewohnheiten.</p>'}
+ const list=groups(S.habits.filter(h=>!h.paused||done(h.id)));
+ const gone=[...new Set(dates.flatMap(d=>Object.keys(S.log[d]||{})))].filter(id=>!S.habits.some(h=>h.id===id)).map(id=>({id,name:(S.archive[id]?.name||'Entfernt')+' (gelöscht)',gone:true}));
+ if(gone.length)list.push({name:'Gelöscht',items:gone});
+ const row=h=>`<tr><th scope="row">${esc(h.name)}</th>${dates.map((d,i)=>{const v=S.log[d]?.[h.id];return `<td><button class="cell" data-act="cell" data-id="${h.id}" data-v="${d}" role="checkbox" aria-checked="${!!v}" aria-label="${esc(h.name)}, ${DAYS[i][1]}" ${h.gone||d>today?'disabled':''}><span class="dot ${v?'normal':''}"></span></button></td>`}).join('')}</tr>`;
+ return `<div class="card weekcard"><div class="weeknav"><button data-act="week" data-v="-1" aria-label="Vorherige Woche">‹</button><strong>${nice(dates[0])} – ${nice(dates[6])}</strong><button data-act="week" data-v="1" aria-label="Nächste Woche" ${weekOffset<0?'':'disabled'}>›</button></div>
+ ${list.length?`<table class="cal"><thead><tr><th></th>${dates.map((d,i)=>`<th class="${d===today?'today':''}">${DAYS[i][1]}<br>${+d.slice(8)}</th>`).join('')}</tr></thead>${list.map(g=>`<tbody><tr><th colspan="8" class="group">${esc(g.name)}</th></tr>${g.items.map(row).join('')}</tbody>`).join('')}</table>`:'<p class="muted">Noch keine Gewohnheiten.</p>'}
  ${weekOffset?'<button data-act="week" data-v="0">Zur aktuellen Woche</button>':''}</div>`}
+const catCard=()=>`<div class="card"><h2>Kategorien verwalten</h2>${S.cats.map((c,i)=>`<div class="item"><div>${esc(c.name)}</div><button data-act="upCat" data-id="${c.id}" aria-label="${esc(c.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="renCat" data-id="${c.id}" aria-label="${esc(c.name)} umbenennen">✎</button><button data-act="delCat" data-id="${c.id}" aria-label="${esc(c.name)} löschen">✕</button></div>`).join('')}<div class="row" style="margin-top:10px"><button data-act="addCat">＋ Kategorie</button><button class="primary" data-act="habit">＋ Gewohnheit</button></div></div>`;
+
+// Kalender: ein Punkt = Habits oder Ampel, zwei Punkte = beides
+let calMonth;
+const hasHabits=d=>Object.keys(S.log[d]||{}).length>0;
+const hasAmpel=d=>Object.entries(S.checkins[d]||{}).some(([k,v])=>v&&(k!=='note'||String(v).trim()));
+function calendar(){const dlg=$('#dlg'),y=calMonth.getFullYear(),m=calMonth.getMonth(),today=iso(),skip=(new Date(y,m,1).getDay()+6)%7,len=new Date(y,m+1,0).getDate();
+ const cells=[...Array(skip)].map(()=>'<span></span>');
+ for(let n=1;n<=len;n++){const d=iso(new Date(y,m,n)),k=hasHabits(d)+hasAmpel(d);
+  cells.push(`<button class="day ${d===cur()?'on':''}" data-day="${d}" ${d>today?'disabled':''} aria-label="${n}.${k?', '+(k>1?'Habits und Ampel':'ein Eintrag'):''}"><span>${n}</span><i>${'<b></b>'.repeat(k)}</i></button>`)}
+ dlg.innerHTML=`<div class="weeknav"><button data-m="-1" aria-label="Vorheriger Monat">‹</button><strong>${calMonth.toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</strong><button data-m="1" aria-label="Nächster Monat" ${iso(new Date(y,m+1,1))>today?'disabled':''}>›</button></div>
+ <div class="month">${DAYS.map(x=>`<em>${x[1]}</em>`).join('')}${cells.join('')}</div><div class="row"><button class="primary" data-day="${today}">Zu heute</button><button data-close>Schließen</button></div>`;
+ dlg.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{calMonth=new Date(y,m+Number(b.dataset.m),1);calendar()});
+ dlg.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{sel=b.dataset.day===iso()?null:b.dataset.day;dlg.close();render()});
+ dlg.querySelector('[data-close]').onclick=()=>dlg.close();
+ if(!dlg.open)dlg.showModal()}
+
+// Wortwolke der aktiven Themen (an früheren Tagen aus dem gespeicherten Verlauf)
+function cloud(){const list=sel?Object.entries(S.themeLog[sel]||{}).filter(([,x])=>x.status==='aktiv').map(([id,x])=>({id,title:S.themes.find(t=>t.id===id)?.title||S.archive[id]?.name||'Entfernt',value:x.value})):S.themes.filter(t=>t.status==='aktiv');
+ return list.length?`<div class="cloud">${list.map(t=>{const v=+t.value||0;return `<a href="#/theme/${t.id}" style="font-size:${v?13+v*2.2:18}px;font-weight:${v>7?600:v>4?500:400}">${esc(t.title)}</a>`}).join('')}</div>`:`<p class="muted">${sel?'Für diesen Tag ist nichts gespeichert.':'Was beschäftigt dich gerade?'}</p>`}
+
+// Liniendiagramm der Ampelpunkte
+const chartIds=()=>S.filter||S.ampel.filter(p=>!p.paused).slice(0,2).map(p=>p.id);
+const chips=()=>`<div class="chips">${S.ampel.map((p,i)=>p.paused?'':`<button class="chip ${chartIds().includes(p.id)?'on':''}" style="--c:var(--c${i%8})" data-act="filter" data-id="${p.id}" aria-pressed="${chartIds().includes(p.id)}" aria-label="${esc(p.name)}" title="${esc(p.name)}">${icon(p.icon)}</button>`).join('')}</div>`;
+function dateRange(a,b){if(a>b)[a,b]=[b,a];const out=[];for(let d=new Date(a+'T12:00');iso(d)<=b&&out.length<3660;d=addDays(d,1))out.push(iso(d));return out}
+const lastDays=n=>dateRange(iso(addDays(new Date(),1-n)),iso());
+function chart(dates,h){const n=dates.length,x=i=>n>1?22+i*272/(n-1):158,yy=v=>h-20-(v-1)*(h-40)/4;
+ const lines=S.ampel.map((p,k)=>{if(p.paused||!chartIds().includes(p.id))return '';
+  const pts=dates.map((d,i)=>{const v=+S.checkins[d]?.[p.id];return v>=1&&v<=5?[x(i),yy(v)]:null}).filter(Boolean);
+  return `<polyline fill="none" style="stroke:var(--c${k%8})" stroke-width="2.5" stroke-dasharray="${['','6 4','2 4','10 4 2 4'][k%4]}" points="${pts.join(' ')}"/>${n<=31?pts.map(([a,b])=>`<circle cx="${a}" cy="${b}" r="3" style="fill:var(--c${k%8})"/>`).join(''):''}`}).join('');
+ const marks=n<=7?dates.map((d,i)=>[i,new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short'}).slice(0,2),'middle']):[[0,nice(dates[0]),'start'],[Math.floor((n-1)/2),nice(dates[Math.floor((n-1)/2)]),'middle'],[n-1,nice(dates[n-1]),'end']];
+ return `<svg viewBox="0 0 302 ${h}" role="img" aria-label="Verlauf der ausgewählten Punkte">${[1,2,3,4,5].map(v=>`<line x1="16" x2="300" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/>${v%2?`<text x="2" y="${yy(v)+3}" font-size="10" fill="var(--muted)">${v}</text>`:''}`).join('')}${lines}${marks.map(([i,t,a])=>`<text x="${x(i)}" y="${h-3}" font-size="10" text-anchor="${a}" fill="var(--muted)">${t}</text>`).join('')}</svg>`}
+
 const views={
- '':()=>{const m=todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false),th=S.themes.filter(t=>t.status==='aktiv').slice(0,3);
-  return `<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Schön, dass du da bist.</h1>
-  <div class="card"><h2>Impuls für heute</h2><p class="mantra">${esc(m?.text||'Füge dein erstes Mantra hinzu.')}</p><button data-act="newMantra">Anderer Impuls</button></div>
-  <div class="card"><h2>Gute Gewohnheiten</h2>${hs.map(h=>habitRow(h)).join('')||'<p class="muted">Markiere im Habit-Tracker Gewohnheiten für die Startseite.</p>'}<a class="btn" href="#/habits">Habit-Tracker</a></div>
+ '':()=>{const m=sel?S.mantras.find(x=>x.id===S.days[sel]?.mantra):todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false);
+  const date=new Date(cur()+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  return `<div class="topline"><span class="muted">${date}</span><button data-act="calendar" aria-label="Kalender öffnen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
+  <h1>${sel?'Rückblick auf diesen Tag':'Schön, dass du da bist.'}</h1>${sel?'<p><button class="primary" data-act="today">Zu heute</button></p>':''}
+  ${sel&&!m?'':`<div class="card"><h2>${sel?'Impuls des Tages':'Impuls für heute'}</h2><p class="mantra">${esc(m?.text||'Füge dein erstes Mantra hinzu.')}</p>${sel?'':'<button data-act="newMantra">Anderer Impuls</button>'}</div>`}
+  <div class="card compact"><h2>Gute Gewohnheiten</h2>${hs.map(compactRow).join('')||'<p class="muted">Markiere im Habit-Tracker Gewohnheiten für die Startseite.</p>'}</div>
   ${checkinCard()}
-  <div class="card"><h2>Aktuelle Lebensthemen</h2>${th.map(t=>`<div class="item"><a href="#/theme/${t.id}">${esc(t.title)}</a></div>`).join('')||'<p class="muted">Was beschäftigt dich gerade?</p>'}<a class="btn" href="#/themes">Alle Themen</a></div>
+  <div class="card"><h2>Aktuelle Lebensthemen</h2>${cloud()}</div>
   <div class="row"><a class="btn" href="#/care">Eine Pause nehmen</a><a class="btn" href="#/week">Wochenrückblick</a></div>`},
- themes:()=>`<h1>Lebensthemen</h1>${['aktiv','pausiert','abgeschlossen'].map(s=>{const l=S.themes.filter(t=>t.status===s);return l.length?`<div class="card"><h2>${s[0].toUpperCase()+s.slice(1)}</h2>${l.map(t=>`<div class="item"><a href="#/theme/${t.id}">${esc(t.title)}</a></div>`).join('')}</div>`:''}).join('')}
+ themes:()=>`<h1>Lebensthemen</h1>${['aktiv','pausiert','abgeschlossen'].map(s=>{const l=S.themes.filter(t=>t.status===s);return l.length?`<div class="card"><h2>${s[0].toUpperCase()+s.slice(1)}</h2>${l.map(t=>`<a class="item link" href="#/theme/${t.id}"><div>${esc(t.title)}</div><span class="muted">${s==='aktiv'&&t.value?+t.value+' / 10':''} ›</span></a>`).join('')}</div>`:''}).join('')}
   ${S.themes.length?'':'<p class="muted">Zum Beispiel: „Mehr Zeit für mich selbst“.</p>'}<button class="primary" data-act="theme">Neues Thema</button>`,
- theme:id=>{const t=S.themes.find(x=>x.id===id);if(!t)return views.themes();const ms=S.mantras.filter(m=>(t.mantras||[]).includes(m.id)),hs=S.habits.filter(h=>h.theme===id);
-  return `<a href="#/themes">‹ Themen</a><h1>${esc(t.title)}</h1><div class="card"><p>${esc(t.desc)}</p>${t.why?`<div class="muted">Warum</div><p>${esc(t.why)}</p>`:''}<p class="muted">${esc([t.status,t.horizon].filter(Boolean).join(' · '))}</p><button data-act="theme" data-id="${id}">Bearbeiten</button></div>
-  <div class="card"><h2>Gewohnheiten</h2>${hs.map(h=>habitRow(h)).join('')}<button data-act="habitFor" data-id="${id}">Hinzufügen</button></div>
-  ${ms.length?`<div class="card"><h2>Mantras</h2>${ms.map(m=>`<p class="mantra">${esc(m.text)}</p>`).join('')}</div>`:''}
-  <div class="card"><h2>Gedanken und Erkenntnisse</h2><textarea id="note" rows="2"></textarea><button data-act="note" data-id="${id}">Festhalten</button>${(t.notes||[]).slice().reverse().map(n=>`<div class="item"><div>${esc(n.text)}<div class="muted">${nice(n.date)}</div></div></div>`).join('')}</div>`},
- habits:()=>{const head=`<h1>Habit-Tracker</h1><div class="seg">${[['list','Heute'],['week','Woche']].map(([k,l])=>`<button class="${habitView===k?'on':''}" data-act="view" data-v="${k}" aria-pressed="${habitView===k}">${l}</button>`).join('')}</div>`;
-  if(habitView==='week')return head+habitWeek();
-  return head+`${[['fest','Feste'],['flexibel','Flexible'],['situativ','Situative']].map(([k,l])=>{const a=S.habits.filter(h=>h.type===k);return a.length?`<div class="card"><h2>${l}</h2>${a.map(h=>habitRow(h,true)).join('')}</div>`:''}).join('')}
-  <div class="row"><button class="primary" data-act="habit">Neue Gewohnheit</button>${S.habits.length?`<button data-act="edit" aria-pressed="${habitEdit}">${habitEdit?'Fertig':'Bearbeiten'}</button>`:''}</div>
-  <p class="muted">★ = auf der Startseite. Ausgelassene Tage sind völlig in Ordnung.</p>`},
- ampel:()=>{const c=S.checkins[iso()]||{},act=S.ampel.filter(p=>!p.paused);return `<h1>Achtsamkeitsampel</h1>
-  <div class="card"><h2>Check-in</h2>${act.map(p=>rating(p,c[p.id])).join('')||'<p class="muted">Noch keine aktiven Punkte.</p>'}<label>Notiz (freiwillig)</label><textarea rows="2" data-field="checkin">${esc(c.note)}</textarea></div>
+ theme:id=>{const t=S.themes.find(x=>x.id===id);if(!t)return views.themes();
+  return `<a href="#/themes">‹ Lebensthemen</a><h1>${esc(t.title)}</h1>
+  <div class="seg">${[['aktiv','Aktiv'],['pausiert','Pausiert'],['abgeschlossen','Abgeschlossen']].map(([k,l])=>`<button class="${t.status===k?'on':''}" data-act="status" data-id="${id}" data-v="${k}" aria-pressed="${t.status===k}">${l}</button>`).join('')}</div>
+  ${t.status==='aktiv'?`<div class="card"><div class="topline"><h2>Heute</h2><strong class="big" id="val">${t.value?+t.value:'–'}</strong></div><input type="range" min="1" max="10" value="${+t.value||5}" data-field="value" data-id="${id}" aria-label="Wert von 1 bis 10"><p class="muted">Der letzte Wert des Tages wird gespeichert.</p></div>`:''}
+  <div class="card">${t.desc?`<h2>Beschreibung</h2><p>${esc(t.desc)}</p>`:''}${t.why?`<h2>Warum ist mir das wichtig?</h2><p>${esc(t.why)}</p>`:''}${t.horizon?`<p class="muted">${esc(t.horizon)}</p>`:''}<button data-act="theme" data-id="${id}">Bearbeiten</button></div>
+  <div class="card"><h2>Gedanken und Erkenntnisse</h2><textarea id="note" rows="2" aria-label="Neuer Gedanke"></textarea><button data-act="note" data-id="${id}">Festhalten</button>${(t.notes||[]).map((n,i)=>`<div class="item"><div>${esc(n.text)}<div class="muted">${nice(n.date)}</div></div><button data-act="delNote" data-id="${id}" data-v="${i}" aria-label="Gedanken löschen">✕</button></div>`).reverse().join('')}</div>`},
+ habits:()=>`<h1>Habit-Tracker</h1><div class="seg">${[['week','Woche'],['list','Liste']].map(([k,l])=>`<button class="${habitView===k?'on':''}" data-act="view" data-v="${k}" aria-pressed="${habitView===k}">${l}</button>`).join('')}</div>
+  ${habitView==='week'?habitWeek():`${groups(S.habits).map(g=>`<div class="card"><h2>${esc(g.name)}</h2>${g.items.map(habitRow).join('')}</div>`).join('')}${S.habits.length?`<p><button data-act="edit" aria-pressed="${habitEdit}">${habitEdit?'Fertig':'Bearbeiten'}</button></p><p class="muted">★ = auf der Startseite. Ausgelassene Tage sind völlig in Ordnung.</p>`:''}`}
+  ${catCard()}`,
+ ampel:()=>`<h1>Achtsamkeitsampel</h1>${checkinCard('Heute',S.ampel.filter(p=>!p.paused))}
+  <div class="card"><h2>Letzte 7 Tage</h2>${chips()}<a class="chartlink" href="#/verlauf" aria-label="Zeitraum wählen">${chart(lastDays(7),140)}</a><p class="muted">Diagramm antippen für andere Zeiträume.</p></div>
   <button data-act="manage" aria-expanded="${manageOpen}">${manageOpen?'Verwalten schließen':'Punkte verwalten'}</button><p></p>
-  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map((p,i)=>`<div class="habit"><div class="item"><div class="grow">${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div><button data-act="move" data-id="${p.id}" data-v="-1" aria-label="${esc(p.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="move" data-id="${p.id}" data-v="1" aria-label="${esc(p.name)} nach unten" ${i<S.ampel.length-1?'':'disabled'}>↓</button></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Mit ↑ ↓ änderst du die Reihenfolge. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`},
+  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map((p,i)=>`<div class="habit"><div class="item"><div class="grow">${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div><button data-act="move" data-id="${p.id}" data-v="-1" aria-label="${esc(p.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="move" data-id="${p.id}" data-v="1" aria-label="${esc(p.name)} nach unten" ${i<S.ampel.length-1?'':'disabled'}>↓</button></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Mit ↑ ↓ änderst du die Reihenfolge. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`,
+ verlauf:()=>{const custom=range==='custom';if(!from){from=iso(addDays(new Date(),-29));to=iso()}
+  const dates=custom?dateRange(from,to):lastDays(+range);
+  return `<a href="#/ampel">‹ Ampel</a><h1>Verlauf</h1><div class="seg">${[['7','7 Tage'],['30','30 Tage'],['90','3 Monate'],['365','Jahr']].map(([k,l])=>`<button class="${range===k?'on':''}" data-act="range" data-v="${k}" aria-pressed="${range===k}">${l}</button>`).join('')}</div>
+  <div class="card"><h2>Eigener Zeitraum</h2><div class="row"><label class="grow">Von<input type="date" data-date="from" value="${custom?from:dates[0]}" max="${iso()}"></label><label class="grow">Bis<input type="date" data-date="to" value="${custom?to:dates.at(-1)}" max="${iso()}"></label></div></div>
+  <div class="card">${chips()}${chart(dates,220)}</div>`},
  care:()=>{const d=day();return `<h1>Zeit für dich</h1>
   <div class="card"><h2>Bewusste Pause</h2><p>${esc(IMPULSE[Math.floor(Math.random()*IMPULSE.length)])}</p><button class="primary" data-act="breathe">Gemeinsam atmen</button></div>
   <div class="card"><h2>Was brauche ich gerade?</h2><div class="row">${['Ruhe','Bewegung','Nähe','Essen oder Trinken','Frische Luft','Abgrenzung','Freude'].map(n=>`<button class="${(d.needs||[]).includes(n)?'on':''}" data-act="need" data-v="${n}">${n}</button>`).join('')}</div></div>
@@ -172,7 +217,7 @@ const views={
   return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Gab Energie: ${top('gibt')}<br>Raubte Energie: ${top('raubt')}</p><a href="#/mood">Verlauf ansehen</a></div>
   <div class="card">${q.map(([k,l])=>`<label>${l}</label><textarea rows="3" data-field="review" data-id="${k}">${esc(r[k])}</textarea>`).join('')}</div>
   ${old.map(k=>`<details class="card"><summary>Woche ab ${nice(k)}</summary>${q.map(([f,l])=>S.reviews[k][f]?`<div class="muted">${l}</div><p>${esc(S.reviews[k][f])}</p>`:'').join('')}</details>`).join('')}`},
- more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/themes">Lebensthemen</a></div><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
+ more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
   <div class="card"><h2>Erinnerungen</h2><p class="muted">${pushStatus()}</p><button class="primary" data-act="push">${S.push.on?'Auf diesem Gerät ausschalten':'Auf diesem Gerät aktivieren'}</button>
   ${S.reminders.map(r=>`<div class="item" data-act="reminder" data-id="${r.id}"><div>${r.title}<div class="muted">${r.on?esc(r.time)+' Uhr':'aus'}</div></div><span>›</span></div>`).join('')}
   <label class="row"><input type="checkbox" data-field="neutral" ${S.push.neutral?'checked':''}> Neutrale Texte (keine Namen von Gewohnheiten an den Server)</label>
@@ -183,19 +228,26 @@ const views={
 
 function render(){const [name='',id]=location.hash.slice(2).split('/');
  $('#view').innerHTML=(views[name]||views[''])(id);
- $('#nav').innerHTML=[['','⌂','Heute'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${(['themes','theme','care','mantras','week'].includes(name)?'more':name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
+ $('#nav').innerHTML=[['','⌂','Start'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['themes','◎','Themen'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${({theme:'themes',verlauf:'ampel',care:'more',mantras:'more',week:'more'}[name]||name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
  const imp=$('#imp');if(imp)imp.onchange=importData}
 
 const actions={
- theme:id=>editTheme(id),habit:id=>editHabit(id),habitFor:id=>editHabit(null,id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
+ theme:id=>editTheme(id),habit:id=>editHabit(id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
  manage:()=>{manageOpen=!manageOpen},edit:()=>{habitEdit=!habitEdit},view:(_,v)=>{habitView=v;weekOffset=0},week:(_,v)=>{weekOffset=+v?Math.min(0,weekOffset+Number(v)):0},
  point:id=>editPoint(id),
+ calendar:()=>{calMonth=new Date(cur()+'T12:00');calMonth.setDate(1);calendar()},today:()=>{sel=null},
+ status:(id,v)=>{S.themes.find(t=>t.id===id).status=v},delNote:(id,i)=>{if(confirm('Diesen Gedanken löschen?'))S.themes.find(t=>t.id===id).notes.splice(+i,1)},
+ cell:(id,d)=>{const l=S.log[d]??={};l[id]?delete l[id]:l[id]='normal'},
+ addCat:()=>{const name=prompt('Name der Kategorie')?.trim();if(name)S.cats.push({id:uid(),name})},
+ renCat:id=>{const c=S.cats.find(c=>c.id===id),name=prompt('Neuer Name',c.name)?.trim();if(name)c.name=name},
+ delCat:id=>{if(confirm('Kategorie löschen? Die Gewohnheiten bleiben erhalten.'))remove('cats',id)},
+ upCat:id=>{const i=S.cats.findIndex(c=>c.id===id);if(i>0)[S.cats[i-1],S.cats[i]]=[S.cats[i],S.cats[i-1]]},
+ filter:id=>{const f=chartIds();S.filter=f.includes(id)?f.filter(x=>x!==id):[...f,id]},range:(_,v)=>{range=v},
  move:(id,step)=>{const i=S.ampel.findIndex(p=>p.id===id),j=i+Number(step);if(i>=0&&S.ampel[j])[S.ampel[i],S.ampel[j]]=[S.ampel[j],S.ampel[i]]},
- tick:id=>{const l=S.log[iso()]??={};l[id]?delete l[id]:l[id]='normal'},
+ tick:id=>{const l=S.log[cur()]??={};l[id]?delete l[id]:l[id]='normal'},
  home:(id,list)=>{const x=S[list].find(x=>x.id===id);x.home=x.home===false},
  pause:(id,list)=>{const x=S[list].find(x=>x.id===id);x.paused=!x.paused},
- log:(id,v)=>{const l=S.log[iso()]??={};l[id]===v?delete l[id]:l[id]=v},
- score:(k,v)=>{const c=S.checkins[iso()]??={};c[k]=c[k]==v?null:+v},
+ score:(k,v)=>{const c=S.checkins[cur()]??={};c[k]=c[k]==v?null:+v},
  newMantra:()=>{const old=day().mantra;let m;for(let i=0;i<9;i++){m=pick();if(m?.id!==old)break}day().mantra=m?.id},
  need:(_,v)=>{const d=day();d.needs??=[];d.needs=d.needs.includes(v)?d.needs.filter(x=>x!==v):[...d.needs,v]},
  fav:id=>{const m=S.mantras.find(x=>x.id===id);m.fav=!m.fav},
@@ -207,17 +259,21 @@ const actions={
  push:togglePush,test:()=>api('test').then(()=>alert('Gesendet.')).catch(e=>alert(e.message))
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const {act,id,v}=el.dataset;
- if(['theme','habit','habitFor','mantra','activity','event','reminder','point','breathe','export','push','test'].includes(act))return actions[act](id,v);
+ if(['theme','habit','calendar','mantra','activity','event','reminder','point','breathe','export','push','test'].includes(act))return actions[act](id,v);
  actions[act](id,v);save();render();if(act==='pause')syncPush()});
 document.addEventListener('input',e=>{const f=e.target.dataset.field;if(!f)return;const v=e.target.value;
  if(f==='intention'||f==='evening')day()[f]=v;
- else if(f==='checkin')(S.checkins[iso()]??={}).note=v;
+ else if(f==='checkin')(S.checkins[cur()]??={}).note=v;
+ else if(f==='value'){const t=S.themes.find(t=>t.id===e.target.dataset.id);t.value=+v;$('#val').textContent=v}
  else if(f==='review')(S.reviews[iso(monday())]??={})[e.target.dataset.id]=v;
  else if(f==='neutral')S.push.neutral=e.target.checked;
  save();if(f==='neutral')syncPush()});
+document.addEventListener('change',e=>{const k=e.target.dataset.date;if(!k||!e.target.value)return;
+ if(range!=='custom'){const d=lastDays(+range);from=d[0];to=d.at(-1);range='custom'}
+ k==='from'?from=e.target.value:to=e.target.value;render()});
 async function importData(e){try{const d=JSON.parse(await e.target.files[0].text());
  if(d.v!==1||!Array.isArray(d.habits)||!Array.isArray(d.themes))throw 0;
- const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[]].flat().map(x=>x?.id);
+ const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[],d.cats||[]].flat().map(x=>x?.id);
  if(!ids.every(i=>/^[\w-]+$/.test(i)))throw 0;
  if(!confirm('Aktuelle Daten auf diesem Gerät ersetzen?'))return;
  S=Object.assign(initial(),d,{push:S.push});addPoints();save();render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
@@ -230,7 +286,7 @@ function pushStatus(){if(!PUSH_URL)return 'Der Erinnerungsserver ist noch nicht 
 async function api(action,extra={}){const r=await fetch(PUSH_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,deviceId:S.push.deviceId,secret:S.push.secret,...extra})});
  if(!r.ok)throw new Error('Server nicht erreichbar ('+r.status+')');return r.json()}
 function schedule(){const list=S.reminders.filter(r=>r.on).map(r=>({id:r.id,title:r.title,body:r.body,url:r.url,time:r.time,days:(r.days||[]).map(Number)}));
- for(const h of S.habits)if(h.remind&&h.time&&!h.paused)list.push({id:h.id,title:S.push.neutral?'Kleine Erinnerung':h.name,body:S.push.neutral?'Wenn es gerade passt.':(h.small?'Auch die kleine Variante zählt.':'Wenn es gerade passt.'),url:'#/habits',time:h.time,days:(h.days||[]).map(Number)});
+ for(const h of S.habits)if(h.remind&&h.time&&!h.paused)list.push({id:h.id,title:S.push.neutral?'Kleine Erinnerung':h.name,body:S.push.neutral?'Wenn es gerade passt.':'Wenn es gerade passt.',url:'#/habits',time:h.time,days:(h.days||[]).map(Number)});
  return list}
 async function sync(){const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(!sub)throw new Error('Kein Push-Abo vorhanden');
  await api('sync',{subscription:sub.toJSON(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,reminders:schedule()})}
@@ -246,9 +302,9 @@ async function togglePush(){try{
   await sync();S.push.on=true}
  save();render()}catch(e){alert(e.message)}}
 
-addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+addEventListener('hashchange',()=>{if(location.hash.slice(2))sel=null;if($('#dlg').open)$('#dlg').close();render();scrollTo(0,0)});
 // Neuer Tag, während die App im Hintergrund war
-let shown=iso();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==iso()){shown=iso();render()}});
+let shown=iso();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==iso()){shown=iso();save();render()}});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(syncPush);
 navigator.storage?.persist?.();
 render();

@@ -1,8 +1,8 @@
 @font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
-:root{--bg:#EEF1EA;--card:#F8FAF6;--text:#2F3A2E;--muted:#5E6B5C;--acc:#6F8A6A;--off:#D5DECF;--soft:#E1E8DB;--line:#E1E8DB}
-@media(prefers-color-scheme:dark){:root{--bg:#161a15;--card:#1f251e;--text:#e8ede4;--muted:#a3b09f;--acc:#8fab89;--off:#3a4537;--soft:#2b332a;--line:#2f382e}}
+:root{--c0:#56714F;--c1:#9A5B35;--c2:#3F6C8F;--c3:#7A4E7E;--c4:#8A6D1F;--c5:#A04A4A;--c6:#2F7C78;--c7:#555E52;--bg:#EEF1EA;--card:#F8FAF6;--text:#2F3A2E;--muted:#5E6B5C;--acc:#6F8A6A;--off:#D5DECF;--soft:#E1E8DB;--line:#E1E8DB}
+@media(prefers-color-scheme:dark){:root{--c0:#8fab89;--c1:#d69a72;--c2:#86b3d6;--c3:#c79acb;--c4:#d1b35e;--c5:#e08f8f;--c6:#6fc2bd;--c7:#b7c0b3;--bg:#161a15;--card:#1f251e;--text:#e8ede4;--muted:#a3b09f;--acc:#8fab89;--off:#3a4537;--soft:#2b332a;--line:#2f382e}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,-apple-system,system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 24px 110px}
@@ -52,3 +52,19 @@ button.star{min-width:44px;background:transparent;color:var(--acc);font-size:1.3
 .cal th.today{color:var(--acc);font-weight:700}.cal td{text-align:center;border-top:1px solid var(--line)}.cal tbody th{border-top:1px solid var(--line)}
 .dot{display:inline-block;width:20px;height:20px;border-radius:6px;border:1.500px solid var(--off);background:var(--bg);vertical-align:middle}
 .dot.normal{background:var(--acc);border-color:var(--acc)}.dot.klein{border-color:var(--acc);background:linear-gradient(90deg,var(--acc) 50%,transparent 50%)}
+.topline{display:flex;justify-content:space-between;align-items:center}.topline button{width:44px;height:44px;padding:0}.topline .ico{display:block;margin:auto;stroke:var(--text)}
+.compact{padding-top:14px;padding-bottom:10px}
+button.hrow{display:flex;align-items:center;gap:12px;width:100%;min-height:36px;padding:5px 0;background:transparent;border-radius:0;border-top:1px solid var(--line);text-align:left;font-weight:400;font-size:15px;line-height:1.3}
+.box{width:20px;height:20px;flex:none;border:2px solid var(--acc);border-radius:6px;font-size:13px;line-height:16px;text-align:center}.box.on{background:var(--acc);color:var(--card)}
+.cloud{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 16px;padding:6px 0;text-align:center}.cloud a{text-decoration:none;min-height:36px}
+a.item.link{text-decoration:none}.big{font-size:28px}.seg button{padding-left:4px;padding-right:4px;font-size:14px}
+input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--acc);height:44px}
+.weekcard{padding:16px 10px}.cal thead th:first-child{width:30%}.cal th.group{text-align:left;text-transform:uppercase;letter-spacing:.06em;font-size:11px;font-weight:600;padding-top:12px;border-top:0}
+button.cell{width:100%;min-height:40px;padding:0;background:transparent}button.cell:disabled{opacity:.35}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}button.chip{width:44px;height:44px;padding:0;border-radius:99px}.chip .ico{display:block;margin:auto;stroke:var(--muted)}
+button.chip.on{background:var(--c)}.chip.on .ico{stroke:var(--card)}.chartlink{display:block}.chartlink svg,.card>svg{display:block}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:14px;text-align:center}.month em{font-style:normal;font-size:12px;color:var(--muted)}
+button.day{padding:2px 0;min-height:48px;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px}
+.day span{width:32px;line-height:32px;border-radius:99px}.day.on{background:transparent;color:var(--text)}.day.on span{background:var(--acc);color:var(--card)}
+.day i{display:flex;gap:3px;height:6px}.day b{width:6px;height:6px;border-radius:99px;background:var(--acc)}
+nav a{font-size:.68rem}
