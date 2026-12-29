@@ -18,3 +18,12 @@ Auf jedem Gerät: App zweimal neu öffnen → Mehr → Erinnerungen aktivieren �
 - Erinnerungen gelten je Gerät. iPhone und Mac werden einzeln aktiviert.
 - Gratis-Projekte bei Supabase können bei geringer Nutzung pausiert werden. Kommen keine Nachrichten mehr, im Dashboard nachsehen.
 - Daten zwischen Geräten: Mehr → Sichern, auf dem anderen Gerät Wiederherstellen (ersetzt dort alles).
+
+## Synchronisation (iPhone und Mac)
+
+1. Auf jedem Gerät vorher **Mehr → Sichern**.
+2. Auf dem Gerät mit den meisten Einträgen: **Mehr → Erstmals registrieren** (E-Mail des Supabase-Kontos, eigenes Passwort).
+3. Den Link in der E-Mail antippen. Eine Fehlerseite danach ist in Ordnung.
+4. **Mehr → Anmelden**, danach auf dem zweiten Gerät ebenfalls anmelden.
+
+Das Passwort kann nicht zurückgesetzt werden. Die Einträge auf den Geräten und die JSON-Sicherung bleiben davon unberührt.

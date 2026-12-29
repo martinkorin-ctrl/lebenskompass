@@ -30,6 +30,9 @@ function initial(){return{v:1,themes:[],habits:[],archive:{},
 
 let S;
 try{S=Object.assign(initial(),JSON.parse(localStorage.getItem(KEY))||{})}catch{S=initial()}
+trackInit();
+// Gedanken brauchen eine feste Kennung, auf jedem Gerät dieselbe
+for(const t of S.themes)(t.notes||[]).forEach(n=>n.id??=n.date+'-'+[...n.text].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36));
 // Einmalig: zwei weitere Ampelpunkte ergänzen (bleiben gelöscht, wenn man sie entfernt)
 function addPoints(){if(S.addedPoints)return;
  for(const [id,name,icon] of [['selfcare','Hast du etwas Schönes für dich gemacht?','lotus'],['social','Hast du deine sozialen Kontakte gepflegt?','people']]){
@@ -39,10 +42,10 @@ function addPoints(){if(S.addedPoints)return;
 // Lebensthemen je Tag festhalten: Status aller Themen, Wert nur für aktive. Der letzte Stand des Tages zählt;
 // Tage ohne Öffnen der App übernehmen den letzten Stand.
 function snapshot(){const today=iso(),last=S.themeLog[S.themeDay];
- if(last&&S.themeDay<today)for(let d=addDays(new Date(S.themeDay+'T12:00'),1);iso(d)<today;d=addDays(d,1))S.themeLog[iso(d)]=structuredClone(last);
+ if(last&&S.themeDay<today)for(let d=addDays(new Date(S.themeDay+'T12:00'),1);iso(d)<today;d=addDays(d,1))S.themeLog[iso(d)]??=structuredClone(last);
  S.themeLog[today]=Object.fromEntries(S.themes.map(t=>[t.id,t.status==='aktiv'&&t.value?{status:t.status,value:+t.value}:{status:t.status}]));
  S.themeDay=today}
-function save(){snapshot();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
+function save(){snapshot();track();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
 const day=(d=iso())=>S.days[d]??={};
 addPoints();save();
 
@@ -168,17 +171,32 @@ function chart(dates,h){const n=dates.length,x=i=>n>1?22+i*272/(n-1):158,yy=v=>h
  const marks=n<=7?dates.map((d,i)=>[i,new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short'}).slice(0,2),'middle']):[[0,nice(dates[0]),'start'],[Math.floor((n-1)/2),nice(dates[Math.floor((n-1)/2)]),'middle'],[n-1,nice(dates[n-1]),'end']];
  return `<svg viewBox="0 0 302 ${h}" role="img" aria-label="Verlauf der ausgewählten Punkte">${[1,2,3,4,5].map(v=>`<line x1="16" x2="300" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/>${v%2?`<text x="2" y="${yy(v)+3}" font-size="10" fill="var(--muted)">${v}</text>`:''}`).join('')}${lines}${marks.map(([i,t,a])=>`<text x="${x(i)}" y="${h-3}" font-size="10" text-anchor="${a}" fill="var(--muted)">${t}</text>`).join('')}</svg>`}
 
+const dayLabel=()=>new Date(cur()+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+const topline=()=>`<div class="topline"><span class="muted">${dayLabel()}</span><button data-act="calendar" aria-label="Kalender öffnen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>`;
+
+// Gefühlsindikator: eigenständiger Baustein, damit er später verschoben werden kann.
+// Je Bereich Mittelwert der letzten 5 Tage, daraus der Gesamtmittelwert. Viel Stress zählt umgekehrt.
+const FACTORS=[['Schlaf','sleep',/schlaf|geschlafen/i],['Energie','energy',/energie/i],['Stress','stress',/stress/i,true],['Befinden','mood',/wie geht es dir/i]];
+function wellbeing(end){const days=[0,1,2,3,4].map(i=>iso(addDays(new Date(end+'T12:00'),-i))),used=[],missing=[],means=[];
+ for(const [label,id,re,invert] of FACTORS){const p=S.ampel.find(p=>p.id===id)||S.ampel.find(p=>re.test(p.name));
+  const v=p?days.map(d=>+S.checkins[d]?.[p.id]).filter(n=>n>=1&&n<=5).map(n=>invert?6-n:n):[];
+  if(v.length){used.push(label);means.push(v.reduce((a,b)=>a+b)/v.length)}else missing.push(label)}
+ return {value:means.length?means.reduce((a,b)=>a+b)/means.length:null,used,missing}}
+function wellbeingCard(){const {value,used,missing}=wellbeing(cur());
+ const [cls,word,mouth]=value===null?['none','Noch keine Einträge','M8 15h8']:value>4?['super','Super','M7 13.500q5 6 10 0z']:value<3?['warn','Achtung','M8 17q4-4 8 0']:['ok','Okay','M8 14.500q4 3 8 0'];
+ return `<div class="card wellbeing ${cls}"><h2>Gefühlsindikator</h2><div class="row"><svg class="face" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.500 9.500h.01M15.500 9.500h.01"/><path d="${mouth}"/></svg><strong>${word}</strong></div>
+ <p class="muted">${sel?'5 Tage bis '+nice(sel):'Letzte 5 Tage'}${used.length?' · '+used.join(', '):''}${missing.length&&used.length?'<br>Ohne Eintrag: '+missing.join(', '):''}</p></div>`}
+
 const views={
  '':()=>{const m=sel?S.mantras.find(x=>x.id===S.days[sel]?.mantra):todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false);
-  const date=new Date(cur()+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
-  return `<div class="topline"><span class="muted">${date}</span><button data-act="calendar" aria-label="Kalender öffnen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
+  return `${topline()}
   <h1>${sel?'Rückblick auf diesen Tag':'Schön, dass du da bist.'}</h1>${sel?'<p><button class="primary" data-act="today">Zu heute</button></p>':''}
   ${sel&&!m?'':`<div class="card"><h2>${sel?'Impuls des Tages':'Impuls für heute'}</h2><p class="mantra">${esc(m?.text||'Füge dein erstes Mantra hinzu.')}</p>${sel?'':'<button data-act="newMantra">Anderer Impuls</button>'}</div>`}
   <div class="card compact"><h2>Gute Gewohnheiten</h2>${hs.map(compactRow).join('')||'<p class="muted">Markiere im Habit-Tracker Gewohnheiten für die Startseite.</p>'}</div>
   ${checkinCard()}
   <div class="card"><h2>Aktuelle Lebensthemen</h2>${cloud()}</div>
   <div class="row"><a class="btn" href="#/care">Eine Pause nehmen</a><a class="btn" href="#/week">Wochenrückblick</a></div>`},
- themes:()=>`<h1>Lebensthemen</h1>${['aktiv','pausiert','abgeschlossen'].map(s=>{const l=S.themes.filter(t=>t.status===s);return l.length?`<div class="card"><h2>${s[0].toUpperCase()+s.slice(1)}</h2>${l.map(t=>`<a class="item link" href="#/theme/${t.id}"><div>${esc(t.title)}</div><span class="muted">${s==='aktiv'&&t.value?+t.value+' / 10':''} ›</span></a>`).join('')}</div>`:''}).join('')}
+ themes:()=>`<h1>Lebensthemen</h1>${['aktiv','pausiert','abgeschlossen'].map(s=>{const l=S.themes.filter(t=>t.status===s);return l.length?`<div class="card"><h2>${s[0].toUpperCase()+s.slice(1)}</h2>${l.map(t=>`<div class="themerow"><a class="item link" href="#/theme/${t.id}"><div>${esc(t.title)}</div><span class="muted">›</span></a>${s==='aktiv'?`<div class="slide"><input type="range" min="1" max="10" value="${+t.value||5}" data-field="value" data-id="${t.id}" aria-label="${esc(t.title)}: Wert von 1 bis 10"><output>${t.value?+t.value:'–'}</output></div>`:''}</div>`).join('')}</div>`:''}).join('')}
   ${S.themes.length?'':'<p class="muted">Zum Beispiel: „Mehr Zeit für mich selbst“.</p>'}<button class="primary" data-act="theme">Neues Thema</button>`,
  theme:id=>{const t=S.themes.find(x=>x.id===id);if(!t)return views.themes();
   return `<a href="#/themes">‹ Lebensthemen</a><h1>${esc(t.title)}</h1>
@@ -189,10 +207,11 @@ const views={
  habits:()=>`<h1>Habit-Tracker</h1><div class="seg">${[['week','Woche'],['list','Liste']].map(([k,l])=>`<button class="${habitView===k?'on':''}" data-act="view" data-v="${k}" aria-pressed="${habitView===k}">${l}</button>`).join('')}</div>
   ${habitView==='week'?habitWeek():`${groups(S.habits).map(g=>`<div class="card"><h2>${esc(g.name)}</h2>${g.items.map(habitRow).join('')}</div>`).join('')}${S.habits.length?`<p><button data-act="edit" aria-pressed="${habitEdit}">${habitEdit?'Fertig':'Bearbeiten'}</button></p><p class="muted">★ = auf der Startseite. Ausgelassene Tage sind völlig in Ordnung.</p>`:''}`}
   ${catCard()}`,
- ampel:()=>`<h1>Achtsamkeitsampel</h1>${checkinCard('Heute',S.ampel.filter(p=>!p.paused))}
+ ampel:()=>`${topline()}<h1>Achtsamkeitsampel</h1>${sel?'<p><button class="primary" data-act="today">Zu heute</button></p>':''}${checkinCard(sel?nice(sel):'Heute',S.ampel.filter(p=>!p.paused))}
   <div class="card"><h2>Letzte 7 Tage</h2>${chips()}<a class="chartlink" href="#/verlauf" aria-label="Zeitraum wählen">${chart(lastDays(7),140)}</a><p class="muted">Diagramm antippen für andere Zeiträume.</p></div>
   <button data-act="manage" aria-expanded="${manageOpen}">${manageOpen?'Verwalten schließen':'Punkte verwalten'}</button><p></p>
-  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map((p,i)=>`<div class="habit"><div class="item"><div class="grow">${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div><button data-act="move" data-id="${p.id}" data-v="-1" aria-label="${esc(p.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="move" data-id="${p.id}" data-v="1" aria-label="${esc(p.name)} nach unten" ${i<S.ampel.length-1?'':'disabled'}>↓</button></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Mit ↑ ↓ änderst du die Reihenfolge. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}`,
+  ${manageOpen?`<div class="card"><h2>Meine Punkte</h2>${S.ampel.map((p,i)=>`<div class="habit"><div class="item"><div class="grow">${esc(p.name)}${p.paused?'<div class="muted">pausiert</div>':''}</div><button data-act="move" data-id="${p.id}" data-v="-1" aria-label="${esc(p.name)} nach oben" ${i?'':'disabled'}>↑</button><button data-act="move" data-id="${p.id}" data-v="1" aria-label="${esc(p.name)} nach unten" ${i<S.ampel.length-1?'':'disabled'}>↓</button></div>${controls('ampel',p)}</div>`).join('')}<p class="muted">★ = im Check-in auf der Startseite. Mit ↑ ↓ änderst du die Reihenfolge. Löschen kannst du unter „Bearbeiten“.</p><button class="primary" data-act="point">Neuer Punkt</button></div>`:''}
+  ${wellbeingCard()}`,
  verlauf:()=>{const custom=range==='custom';if(!from){from=iso(addDays(new Date(),-29));to=iso()}
   const dates=custom?dateRange(from,to):lastDays(+range);
   return `<a href="#/ampel">‹ Ampel</a><h1>Verlauf</h1><div class="seg">${[['7','7 Tage'],['30','30 Tage'],['90','3 Monate'],['365','Jahr']].map(([k,l])=>`<button class="${range===k?'on':''}" data-act="range" data-v="${k}" aria-pressed="${range===k}">${l}</button>`).join('')}</div>
@@ -222,7 +241,8 @@ const views={
   ${S.reminders.map(r=>`<div class="item" data-act="reminder" data-id="${r.id}"><div>${r.title}<div class="muted">${r.on?esc(r.time)+' Uhr':'aus'}</div></div><span>›</span></div>`).join('')}
   <label class="row"><input type="checkbox" data-field="neutral" ${S.push.neutral?'checked':''}> Neutrale Texte (keine Namen von Gewohnheiten an den Server)</label>
   ${S.push.on?'<button data-act="test">Testnachricht senden</button>':''}<p class="muted">Gewohnheiten erinnerst du direkt in der jeweiligen Gewohnheit.</p></div>
-  <div class="card"><h2>Meine Daten</h2><p class="muted">Alles liegt nur auf diesem Gerät. Sichere es ab und zu als Datei. So überträgst du es auch zwischen iPhone und Mac.</p><div class="row"><button data-act="export">Sichern</button><label class="btn">Wiederherstellen<input type="file" accept=".json" id="imp" hidden></label></div></div>`,
+  ${syncCard()}
+  <div class="card"><h2>Meine Daten</h2><p class="muted">Sichere deine Einträge ab und zu als Datei. Die Datei ist nicht verschlüsselt.</p><div class="row"><button data-act="export">Sichern</button><label class="btn">Wiederherstellen<input type="file" accept=".json" id="imp" hidden></label></div></div>`,
  mantras:()=>`<a href="#/more">‹ Mehr</a><h1>Mantras</h1><button class="primary" data-act="mantra">Eigenes hinzufügen</button><p></p>${CATS.map(c=>`<div class="card"><h2>${c}</h2>${S.mantras.filter(m=>m.cat===c).map(m=>`<div class="item"><div data-act="mantra" data-id="${m.id}">${esc(m.text)}${m.off?'<div class="muted">ausgeschlossen</div>':''}</div><button class="${m.fav?'on':''}" data-act="fav" data-id="${m.id}" aria-label="Favorit">★</button></div>`).join('')}</div>`).join('')}`
 };
 
@@ -251,20 +271,21 @@ const actions={
  newMantra:()=>{const old=day().mantra;let m;for(let i=0;i<9;i++){m=pick();if(m?.id!==old)break}day().mantra=m?.id},
  need:(_,v)=>{const d=day();d.needs??=[];d.needs=d.needs.includes(v)?d.needs.filter(x=>x!==v):[...d.needs,v]},
  fav:id=>{const m=S.mantras.find(x=>x.id===id);m.fav=!m.fav},
- note:id=>{const text=$('#note').value.trim();if(text)(S.themes.find(t=>t.id===id).notes??=[]).push({date:iso(),text})},
+ note:id=>{const text=$('#note').value.trim();if(text)(S.themes.find(t=>t.id===id).notes??=[]).push({id:uid(),at:Date.now(),date:iso(),text})},
  addCare:()=>{const text=prompt('Was tut dir gut?')?.trim();if(text)S.selfcare.push({id:uid(),text})},
  delCare:id=>{if(confirm('Löschen?'))remove('selfcare',id)},delEvent:id=>{if(confirm('Löschen?'))remove('events',id)},
  breathe:()=>{const d=$('#dlg');d.innerHTML='<div style="text-align:center"><div class="breath"></div><p>Wenn der Kreis wächst, atme ein.<br>Wenn er schrumpft, atme aus.</p><button id="x">Fertig</button></div>';d.querySelector('#x').onclick=()=>d.close();d.showModal()},
- export:()=>{const {push,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`lebenskompass-${iso()}.json`;a.click()},
+ export:()=>{const {push,meta,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`lebenskompass-${iso()}.json`;a.click()},
+ login:loginForm,register:registerForm,syncNow:()=>Sync.now().then(render),logout:()=>{if(confirm('Abmelden? Deine Einträge bleiben auf diesem Gerät.'))Sync.logout().then(render)},
  push:togglePush,test:()=>api('test').then(()=>alert('Gesendet.')).catch(e=>alert(e.message))
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const {act,id,v}=el.dataset;
- if(['theme','habit','calendar','mantra','activity','event','reminder','point','breathe','export','push','test'].includes(act))return actions[act](id,v);
+ if(['theme','habit','calendar','mantra','activity','event','reminder','point','breathe','export','push','test','login','register','syncNow','logout'].includes(act))return actions[act](id,v);
  actions[act](id,v);save();render();if(act==='pause')syncPush()});
 document.addEventListener('input',e=>{const f=e.target.dataset.field;if(!f)return;const v=e.target.value;
  if(f==='intention'||f==='evening')day()[f]=v;
  else if(f==='checkin')(S.checkins[cur()]??={}).note=v;
- else if(f==='value'){const t=S.themes.find(t=>t.id===e.target.dataset.id);t.value=+v;$('#val').textContent=v}
+ else if(f==='value'){const t=S.themes.find(t=>t.id===e.target.dataset.id);t.value=+v;($('#val')||e.target.nextElementSibling).textContent=v}
  else if(f==='review')(S.reviews[iso(monday())]??={})[e.target.dataset.id]=v;
  else if(f==='neutral')S.push.neutral=e.target.checked;
  save();if(f==='neutral')syncPush()});
@@ -275,8 +296,8 @@ async function importData(e){try{const d=JSON.parse(await e.target.files[0].text
  if(d.v!==1||!Array.isArray(d.habits)||!Array.isArray(d.themes))throw 0;
  const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[],d.cats||[]].flat().map(x=>x?.id);
  if(!ids.every(i=>/^[\w-]+$/.test(i)))throw 0;
- if(!confirm('Aktuelle Daten auf diesem Gerät ersetzen?'))return;
- S=Object.assign(initial(),d,{push:S.push});addPoints();save();render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
+ if(!confirm(Sync.connected()?'Aktuelle Daten ersetzen? Das gilt dann auch für deine anderen verbundenen Geräte.':'Aktuelle Daten auf diesem Gerät ersetzen?'))return;
+ S=Object.assign(initial(),d,{push:S.push,meta:S.meta});restoring=true;addPoints();save();restoring=false;render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
 
 /* ---------- Push ---------- */
 const supported=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
@@ -302,9 +323,10 @@ async function togglePush(){try{
   await sync();S.push.on=true}
  save();render()}catch(e){alert(e.message)}}
 
-addEventListener('hashchange',()=>{if(location.hash.slice(2))sel=null;if($('#dlg').open)$('#dlg').close();render();scrollTo(0,0)});
+addEventListener('hashchange',()=>{if(!['','ampel'].includes(location.hash.slice(2)))sel=null;if($('#dlg').open)$('#dlg').close();render();scrollTo(0,0)});
 // Neuer Tag, während die App im Hintergrund war
 let shown=iso();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==iso()){shown=iso();save();render()}});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(syncPush);
 navigator.storage?.persist?.();
 render();
+Sync.start();
