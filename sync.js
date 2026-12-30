@@ -1,8 +1,8 @@
 'use strict';
 /* Synchronisation: Alles wird auf dem Gerät verschlüsselt. Auf dem Server liegt nur ein unlesbarer Block.
    Zusammengeführt wird je Eintrag und Feld, die neuere Änderung gewinnt. */
-const LISTS=['themes','habits','mantras','activities','selfcare','events','reminders','ampel','cats'];
-const MAPS=['log','checkins','days','reviews','themeLog'];
+const LISTS=['themes','habits','mantras','activities','selfcare','events','reminders','ampel','cats','energy'];
+const MAPS=['log','checkins','days','reviews','themeLog','energyLog'];
 const P=(...a)=>JSON.stringify(a);
 
 // Zustand <-> flache Liste einzelner Werte
@@ -31,7 +31,7 @@ function track(){S.meta??={};const now=flat(S),t=Date.now(),today=iso();let n=0;
  for(const k of new Set([...Object.keys(shadow),...Object.keys(now)]))if(shadow[k]!==now[k]){
   const p=JSON.parse(k);
   // Nachgetragene Themen-Stände früherer Tage dürfen echte Einträge nie überschreiben
-  S.meta[k]=p[0]==='themeLog'&&p[1]<today&&!restoring?1:t;n++}
+  S.meta[k]=(p[0]==='themeLog'||p[0]==='energyLog')&&p[1]<today&&!restoring?1:t;n++}
  shadow=now;if(n){changes++;Sync.soon()}}
 
 function merge(a,b){const f={},m={};
@@ -47,7 +47,7 @@ function alignIds(remote){const r=unflat(remote.f),name=x=>String(x.name||x.titl
   for(const x of S[l]){if(r[l].some(y=>y.id===x.id))continue;
    const y=r[l].find(y=>name(y)&&name(y)===name(x)&&!S[l].some(z=>z.id===y.id));if(y){map[x.id]=y.id;x.id=y.id}}}
  const id=i=>map[i]||i,keys=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[id(k),v]));
- for(const m of ['log','checkins','themeLog'])for(const d in S[m])S[m][d]=keys(S[m][d]);
+ for(const m of ['log','checkins','themeLog','energyLog'])for(const d in S[m])S[m][d]=keys(S[m][d]);
  for(const h of S.habits)h.cat=id(h.cat);for(const e of S.events)e.act=id(e.act);
  for(const d in S.days)S.days[d].mantra=id(S.days[d].mantra);
  if(S.filter)S.filter=S.filter.map(id)}

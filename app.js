@@ -23,7 +23,7 @@ function initial(){return{v:1,themes:[],habits:[],archive:{},
  activities:[['Spaziergang','Bewegung','gibt'],['Zeit mit lieben Menschen','Menschen','gibt'],['Lesen','Ruhe','gibt'],['Zu viele Termine','Alltag','raubt'],['Langes Scrollen','Medien','raubt']].map(([name,cat,kind])=>({id:uid(),name,cat,kind})),
  selfcare:['Eine Tasse Tee in Ruhe','Kurz an die frische Luft','Ein Lied ganz anhören'].map(t=>({id:uid(),text:t})),
  mantras:MANTRAS.map(([cat,text],i)=>({id:'m'+i,cat,text,fav:false,off:false,own:false})),
- days:{},reviews:{},themeLog:{},themeDay:'',filter:null,
+ days:{},reviews:{},themeLog:{},themeDay:'',energy:[],energyLog:{},filter:null,
  cats:[['body','Körper'],['mind','Geist'],['daily','Alltag']].map(([id,name])=>({id,name})),
  reminders:[['morgen','Guten Morgen','Womit möchtest du in den Tag gehen?','08:00','#/'],['pause','Kurze Pause','Magst du einmal durchatmen?','13:00','#/care'],['abend','Abendreflexion','Wie war dein Tag?','20:30','#/care'],['impuls','Dein Impuls','Ein Gedanke wartet auf dich.','11:00','#/']].map(([id,title,body,time,url])=>({id,title,body,time,url,on:false,days:[0,1,2,3,4,5,6]})),
  push:{deviceId:uid(),secret:uid()+uid(),on:false,neutral:true}}}
@@ -41,9 +41,11 @@ function addPoints(){if(S.addedPoints)return;
  S.addedPoints=true}
 // Lebensthemen je Tag festhalten: Status aller Themen, Wert nur für aktive. Der letzte Stand des Tages zählt;
 // Tage ohne Öffnen der App übernehmen den letzten Stand.
-function snapshot(){const today=iso(),last=S.themeLog[S.themeDay];
- if(last&&S.themeDay<today)for(let d=addDays(new Date(S.themeDay+'T12:00'),1);iso(d)<today;d=addDays(d,1))S.themeLog[iso(d)]??=structuredClone(last);
+function snapshot(){const today=iso();
+ if(S.themeDay&&S.themeDay<today)for(const log of [S.themeLog,S.energyLog]){const last=log[S.themeDay];
+  if(last)for(let d=addDays(new Date(S.themeDay+'T12:00'),1);iso(d)<today;d=addDays(d,1))log[iso(d)]??=structuredClone(last)}
  S.themeLog[today]=Object.fromEntries(S.themes.map(t=>[t.id,t.status==='aktiv'&&t.value?{status:t.status,value:+t.value}:{status:t.status}]));
+ S.energyLog[today]=Object.fromEntries(S.energy.map(e=>[e.id,{kind:e.kind,weight:e.weight}]));
  S.themeDay=today}
 function save(){snapshot();track();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Speichern fehlgeschlagen. Ist der Speicher voll oder privates Surfen aktiv?')}}
 const day=(d=iso())=>S.days[d]??={};
@@ -90,11 +92,6 @@ function editPoint(id){const p=S.ampel.find(x=>x.id===id)||{icon:'star'};
 function editMantra(id){const m=S.mantras.find(x=>x.id===id)||{cat:CATS[0]};
  form('Mantra',[{k:'text',l:'Text',t:'area'},{k:'cat',l:'Kategorie',t:'select',o:CATS.map(c=>[c,c])},{k:'fav',l:'Favorit',t:'check'},{k:'off',l:'Nicht zufällig anzeigen',t:'check'}],m,
   d=>{if(d.text)upsert('mantras',id,{own:!id||m.own,...d})},id&&(()=>remove('mantras',id)))}
-function editActivity(id){const a=S.activities.find(x=>x.id===id)||{kind:'gibt'};
- form('Aktivität',[{k:'name',l:'Name',req:1},{k:'cat',l:'Kategorie'},{k:'kind',l:'Wirkung',t:'select',o:[['gibt','Gibt Energie'],['raubt','Raubt Energie']]}],a,
-  d=>upsert('activities',id,d),id&&(()=>remove('activities',id)))}
-function addEvent(){form('Moment festhalten',[{k:'act',l:'Aktivität',t:'select',o:[['','– nur Notiz –'],...S.activities.map(a=>[a.id,`${a.kind==='gibt'?'＋':'－'} ${a.name}`])]},{k:'energy',l:'Energie (freiwillig)',t:'rate'},{k:'mood',l:'Stimmung (freiwillig)',t:'rate'},{k:'note',l:'Notiz',t:'area'}],{},
- d=>{const a=S.activities.find(x=>x.id===d.act);S.events.push({id:uid(),date:iso(),at:new Date().toTimeString().slice(0,5),name:a?.name||'',kind:a?.kind||'',...d})})}
 function editReminder(id){const r=S.reminders.find(x=>x.id===id);
  form(r.title,[{k:'on',l:'Aktiv',t:'check'},{k:'time',l:'Uhrzeit',t:'time',req:1},{k:'days',l:'Tage',t:'multi',o:DAYS}],r,d=>Object.assign(r,d))}
 
@@ -187,6 +184,46 @@ function wellbeingCard(){const {value,used,missing}=wellbeing(cur());
  return `<div class="card wellbeing ${cls}"><h2>Gefühlsindikator</h2><div class="row"><svg class="face" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.500 9.500h.01M15.500 9.500h.01"/><path d="${mouth}"/></svg><strong>${word}</strong></div>
  <p class="muted">${sel?'5 Tage bis '+nice(sel):'Letzte 5 Tage'}${used.length?' · '+used.join(', '):''}${missing.length&&used.length?'<br>Ohne Eintrag: '+missing.join(', '):''}</p></div>`}
 
+// Energiebilanz: höchstens fünf je Seite, Stärke 1 bis 5
+const SIDES={gibt:{title:'Energiegeber',colors:['#4F6B4B','#6F8A6A','#94AC8E','#B0C4AA','#3D5439']},
+ raubt:{title:'Energienehmer',colors:['#A85C3E','#C98663','#DDAB89','#E8C4A8','#8A472F']}};
+const side=kind=>S.energy.filter(e=>e.kind===kind);
+const total=list=>list.reduce((a,e)=>a+e.weight,0);
+const sideFull=(kind,id)=>side(kind).filter(e=>e.id!==id).length>=5;
+function tendency(){const g=total(side('gibt')),n=total(side('raubt')),d=g-n;
+ const word=!S.energy.length?'Noch keine Einträge':Math.abs(d)<=2?'Ausgeglichen':`${Math.abs(d)<8?'Leichtes':'Deutliches'} ${d>0?'Plus':'Minus'}`;
+ return {g,n,d,word}}
+const signed=d=>d>0?'+'+d:d<0?'−'+-d:'0';
+function donut(){const pt=(a,r)=>`${(120+r*Math.cos(a*Math.PI/180)).toFixed(2)} ${(120-r*Math.sin(a*Math.PI/180)).toFixed(2)}`;
+ const arc=(from,to,color)=>`<path style="fill:${color}" d="M${pt(from,105)}A105 105 0 0 0 ${pt(to,105)}L${pt(to,74)}A74 74 0 0 1 ${pt(from,74)}z"/>`;
+ const half=kind=>{const list=side(kind),sum=total(list);let at=0;
+  if(!sum)return arc(kind==='gibt'?2:182,kind==='gibt'?178:358,'var(--soft)');
+  return list.map((e,i)=>{const size=e.weight/sum*176,from=kind==='gibt'?178-at-size:182+at;at+=size;return arc(from+.7,from+size-.7,SIDES[kind].colors[i%5])}).join('')};
+ return `<svg class="donut" viewBox="0 0 240 240" role="img" aria-label="Verteilung der Energiegeber und Energienehmer"><g transform="translate(0,-4)">${half('gibt')}</g><g transform="translate(0,4)">${half('raubt')}</g><text x="120" y="112">Geber ↑</text><line x1="72" x2="168" y1="120" y2="120"/><text x="120" y="141">Nehmer ↓</text></svg>`}
+function energyTile(kind){const list=side(kind),sum=total(list),c=SIDES[kind];
+ return `<div class="card"><div class="topline"><h2>${c.title}</h2><span class="muted">${list.length} von 5</span></div>${list.map((e,i)=>`<button class="entry" style="--c:${c.colors[i%5]}" data-act="energy" data-id="${e.id}" aria-label="${esc(e.name)}, Stärke ${e.weight} von 5, ${Math.round(e.weight/sum*100)} Prozent. Bearbeiten"><span class="line"><span><i class="swatch"></i>${esc(e.name)}</span><strong>${Math.round(e.weight/sum*100)} %</strong></span><span class="bars">${[1,2,3,4,5].map(n=>`<b class="${n<=e.weight?'on':''}"></b>`).join('')}</span>${e.note?`<span class="muted">${esc(e.note)}</span>`:''}</button>`).join('')}
+ ${list.length<5?`<button class="add" data-act="energy" data-v="${kind}">＋ Hinzufügen</button>`:''}</div>`}
+function energySheet(id,kind){const dlg=$('#dlg'),old=S.energy.find(e=>e.id===id);
+ const v=old?{...old}:{name:'',kind:kind||'gibt',weight:3,note:''};
+ dlg.className='sheet';
+ dlg.innerHTML=`<form><h2 class="title">${old?'Eintrag bearbeiten':'Neuer Eintrag'}</h2><label for="en">Name</label><input id="en" name="name" value="${esc(v.name)}" required maxlength="40">
+ <label>Heute ist das ein</label><div class="seg">${[['gibt','Geber'],['raubt','Nehmer']].map(([k,l])=>`<button type="button" data-kind="${k}">${l}</button>`).join('')}</div>
+ <label>Wie stark?</label><div class="pill">${[1,2,3,4,5].map(n=>`<button type="button" data-w="${n}" aria-label="${n} von 5"></button>`).join('')}</div>
+ <label for="eo">Notiz (freiwillig)</label><input id="eo" name="note" value="${esc(v.note)}">
+ <div class="seg" style="margin:16px 0 0"><button class="primary">Speichern</button>${old?'<button type="button" id="del">Entfernen</button>':''}<button type="button" id="x">Abbrechen</button></div></form>`;
+ const paint=()=>{dlg.querySelectorAll('[data-kind]').forEach(b=>{const on=b.dataset.kind===v.kind;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  dlg.querySelector('.pill').style.setProperty('--acc',SIDES[v.kind].colors[0]);
+  dlg.querySelectorAll('[data-w]').forEach(b=>{b.classList.toggle('on',+b.dataset.w<=v.weight);b.setAttribute('aria-pressed',+b.dataset.w===v.weight)})};
+ dlg.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{v.kind=b.dataset.kind;paint()});
+ dlg.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{v.weight=+b.dataset.w;paint()});
+ dlg.querySelector('#x').onclick=()=>dlg.close();
+ if(old)dlg.querySelector('#del').onclick=()=>{if(confirm('Eintrag entfernen? Frühere Tage bleiben erhalten.')){archive('energy',id);done()}};
+ dlg.querySelector('form').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target),name=String(fd.get('name')).trim();
+  if(!name)return;
+  if(sideFull(v.kind,id))return alert(`Es gibt schon fünf ${v.kind==='gibt'?'Geber':'Nehmer'}. Entferne oder ändere zuerst einen davon.`);
+  upsert('energy',id,{name,kind:v.kind,weight:v.weight,note:String(fd.get('note')).trim()});done()};
+ paint();dlg.onclose=()=>{dlg.className='';dlg.onclose=null};dlg.showModal()}
+
 const views={
  '':()=>{const m=sel?S.mantras.find(x=>x.id===S.days[sel]?.mantra):todayMantra(),hs=S.habits.filter(h=>!h.paused&&h.home!==false);
   return `${topline()}
@@ -222,18 +259,17 @@ const views={
   <div class="card"><h2>Was brauche ich gerade?</h2><div class="row">${['Ruhe','Bewegung','Nähe','Essen oder Trinken','Frische Luft','Abgrenzung','Freude'].map(n=>`<button class="${(d.needs||[]).includes(n)?'on':''}" data-act="need" data-v="${n}">${n}</button>`).join('')}</div></div>
   <div class="card"><h2>Abendreflexion</h2><textarea rows="3" data-field="evening" placeholder="Was nehme ich aus diesem Tag mit?">${esc(d.evening)}</textarea></div>
   <div class="card"><h2>Meine Selbstfürsorge-Ideen</h2>${S.selfcare.map(x=>`<div class="item"><div>${esc(x.text)}</div><button data-act="delCare" data-id="${x.id}" aria-label="löschen">✕</button></div>`).join('')}<button data-act="addCare">Hinzufügen</button></div>`},
- mood:()=>{const dates=[...Array(14)].map((_,i)=>iso(addDays(new Date(),i-13)));
-  const line=(k,color,dash)=>{const p=dates.map((d,i)=>{const v=S.checkins[d]?.[k];return v?[20+i*23,110-v*20]:null}).filter(Boolean);return `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="${dash}" points="${p.join(' ')}"/>${p.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.5" fill="${color}"/>`).join('')}`};
-  return `<h1>Energie & Stimmung</h1>${checkinCard()}<div class="card"><h2>Letzte 14 Tage</h2><svg viewBox="0 0 340 120" role="img" aria-label="Verlauf">${[1,2,3,4,5].map(n=>`<line x1="14" x2="325" y1="${110-n*20}" y2="${110-n*20}" stroke="var(--line)"/>`).join('')}${line('energy','var(--acc)','')}${line('mood','#b5653f','5 4')}</svg><div class="muted">━ Energie · <span style="color:#b5653f">┅ Stimmung</span></div></div>
-  <div class="card"><h2>Momente</h2><button class="primary" data-act="event">Moment festhalten</button>${S.events.slice(-20).reverse().map(e=>`<div class="item"><div>${e.kind?(e.kind==='gibt'?'＋ ':'－ '):''}${esc(e.name||'Notiz')}<div class="muted">${nice(e.date)} ${esc(e.at)}${e.energy?' · Energie '+dots(+e.energy):''}${e.mood?' · Stimmung '+dots(+e.mood):''} ${esc(e.note)}</div></div><button data-act="delEvent" data-id="${e.id}" aria-label="löschen">✕</button></div>`).join('')}</div>
-  <div class="card"><h2>Meine Aktivitäten</h2>${S.activities.map(a=>`<div class="item" data-act="activity" data-id="${a.id}"><div>${a.kind==='gibt'?'＋':'－'} ${esc(a.name)}<div class="muted">${esc(a.cat)}</div></div></div>`).join('')}<button data-act="activity">Hinzufügen</button></div>`},
+ mood:()=>{const {g,n,d,word}=tendency();
+  return `<h1>Energiebilanz</h1>
+  <div class="card"><h2>Tendenz heute</h2><p class="trend">${word}</p><div class="balance" role="img" aria-label="Saldo ${signed(d)}"><i class="${d<0?'minus':''}" style="width:${Math.min(50,Math.abs(d)*2)}%"></i><b></b></div><div class="topline muted"><span>Geber ${g}</span><span>${signed(d)}</span><span>Nehmer ${n}</span></div></div>
+  <div class="card">${donut()}</div>${energyTile('gibt')}${energyTile('raubt')}`},
  week:()=>{const from=iso(monday()),to=iso(addDays(monday(),6)),r=S.reviews[from]||{};
   const cs=Object.entries(S.checkins).filter(([d])=>d>=from&&d<=to).map(x=>x[1]);
   const avg=k=>{const v=cs.map(c=>+c[k]).filter(Boolean);return v.length?dots(v.reduce((a,b)=>a+b)/v.length):'–'};
-  const top=kind=>{const c={};S.events.filter(e=>e.date>=from&&e.date<=to&&e.kind===kind).forEach(e=>c[e.name]=(c[e.name]||0)+1);return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,k])=>`${esc(n)} (${k}×)`).join(', ')||'–'};
+  const t=tendency(),names=kind=>side(kind).sort((a,b)=>b.weight-a.weight).slice(0,3).map(e=>esc(e.name)).join(', ')||'–';
   const q=[['good','Was hat mir diese Woche gutgetan?'],['drain','Was hat mir Energie geraubt?'],['proud','Worauf bin ich stolz?'],['next','Was möchte ich nächste Woche anders oder bewusster machen?']];
   const old=Object.keys(S.reviews).filter(k=>k!==from).sort().reverse();
-  return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Gab Energie: ${top('gibt')}<br>Raubte Energie: ${top('raubt')}</p><a href="#/mood">Verlauf ansehen</a></div>
+  return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Energiebilanz: ${t.word}${S.energy.length?' ('+signed(t.d)+')':''}<br>Gibt Energie: ${names('gibt')}<br>Nimmt Energie: ${names('raubt')}</p><a href="#/ampel">Verlauf ansehen</a></div>
   <div class="card">${q.map(([k,l])=>`<label>${l}</label><textarea rows="3" data-field="review" data-id="${k}">${esc(r[k])}</textarea>`).join('')}</div>
   ${old.map(k=>`<details class="card"><summary>Woche ab ${nice(k)}</summary>${q.map(([f,l])=>S.reviews[k][f]?`<div class="muted">${l}</div><p>${esc(S.reviews[k][f])}</p>`:'').join('')}</details>`).join('')}`},
  more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
@@ -252,7 +288,7 @@ function render(){const [name='',id]=location.hash.slice(2).split('/');
  const imp=$('#imp');if(imp)imp.onchange=importData}
 
 const actions={
- theme:id=>editTheme(id),habit:id=>editHabit(id),mantra:id=>editMantra(id),activity:id=>editActivity(id),event:addEvent,reminder:editReminder,
+ theme:id=>editTheme(id),habit:id=>editHabit(id),mantra:id=>editMantra(id),energy:(id,kind)=>energySheet(id,kind),reminder:editReminder,
  manage:()=>{manageOpen=!manageOpen},edit:()=>{habitEdit=!habitEdit},view:(_,v)=>{habitView=v;weekOffset=0},week:(_,v)=>{weekOffset=+v?Math.min(0,weekOffset+Number(v)):0},
  point:id=>editPoint(id),
  calendar:()=>{calMonth=new Date(cur()+'T12:00');calMonth.setDate(1);calendar()},today:()=>{sel=null},
@@ -273,14 +309,15 @@ const actions={
  fav:id=>{const m=S.mantras.find(x=>x.id===id);m.fav=!m.fav},
  note:id=>{const text=$('#note').value.trim();if(text)(S.themes.find(t=>t.id===id).notes??=[]).push({id:uid(),at:Date.now(),date:iso(),text})},
  addCare:()=>{const text=prompt('Was tut dir gut?')?.trim();if(text)S.selfcare.push({id:uid(),text})},
- delCare:id=>{if(confirm('Löschen?'))remove('selfcare',id)},delEvent:id=>{if(confirm('Löschen?'))remove('events',id)},
+ delCare:id=>{if(confirm('Löschen?'))remove('selfcare',id)},
+ 
  breathe:()=>{const d=$('#dlg');d.innerHTML='<div style="text-align:center"><div class="breath"></div><p>Wenn der Kreis wächst, atme ein.<br>Wenn er schrumpft, atme aus.</p><button id="x">Fertig</button></div>';d.querySelector('#x').onclick=()=>d.close();d.showModal()},
  export:()=>{const {push,meta,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`lebenskompass-${iso()}.json`;a.click()},
  login:loginForm,register:registerForm,syncNow:()=>Sync.now().then(render),logout:()=>{if(confirm('Abmelden? Deine Einträge bleiben auf diesem Gerät.'))Sync.logout().then(render)},
  push:togglePush,test:()=>api('test').then(()=>alert('Gesendet.')).catch(e=>alert(e.message))
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const {act,id,v}=el.dataset;
- if(['theme','habit','calendar','mantra','activity','event','reminder','point','breathe','export','push','test','login','register','syncNow','logout'].includes(act))return actions[act](id,v);
+ if(['theme','habit','calendar','mantra','energy','reminder','point','breathe','export','push','test','login','register','syncNow','logout'].includes(act))return actions[act](id,v);
  actions[act](id,v);save();render();if(act==='pause')syncPush()});
 document.addEventListener('input',e=>{const f=e.target.dataset.field;if(!f)return;const v=e.target.value;
  if(f==='intention'||f==='evening')day()[f]=v;
@@ -294,7 +331,7 @@ document.addEventListener('change',e=>{const k=e.target.dataset.date;if(!k||!e.t
  k==='from'?from=e.target.value:to=e.target.value;render()});
 async function importData(e){try{const d=JSON.parse(await e.target.files[0].text());
  if(d.v!==1||!Array.isArray(d.habits)||!Array.isArray(d.themes))throw 0;
- const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[],d.cats||[]].flat().map(x=>x?.id);
+ const ids=[d.themes,d.habits,d.mantras,d.activities,d.selfcare,d.events,d.reminders,d.ampel||[],d.cats||[],d.energy||[]].flat().map(x=>x?.id);
  if(!ids.every(i=>/^[\w-]+$/.test(i)))throw 0;
  if(!confirm(Sync.connected()?'Aktuelle Daten ersetzen? Das gilt dann auch für deine anderen verbundenen Geräte.':'Aktuelle Daten auf diesem Gerät ersetzen?'))return;
  S=Object.assign(initial(),d,{push:S.push,meta:S.meta});restoring=true;addPoints();save();restoring=false;render();syncPush()}catch{alert('Diese Datei ist keine gültige Sicherung.')}}
