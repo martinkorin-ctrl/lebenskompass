@@ -278,14 +278,30 @@ const views={
   <label class="row"><input type="checkbox" data-field="neutral" ${S.push.neutral?'checked':''}> Neutrale Texte (keine Namen von Gewohnheiten an den Server)</label>
   ${S.push.on?'<button data-act="test">Testnachricht senden</button>':''}<p class="muted">Gewohnheiten erinnerst du direkt in der jeweiligen Gewohnheit.</p></div>
   ${syncCard()}
+  <div class="card"><h2>Darstellung</h2><label class="row"><input type="checkbox" id="bgt" ${bgOn()?'checked':''}> Hintergrundbild (jeden Tag ein anderes)</label></div>
   <div class="card"><h2>Meine Daten</h2><p class="muted">Sichere deine Einträge ab und zu als Datei. Die Datei ist nicht verschlüsselt.</p><div class="row"><button data-act="export">Sichern</button><label class="btn">Wiederherstellen<input type="file" accept=".json" id="imp" hidden></label></div></div>`,
  mantras:()=>`<a href="#/more">‹ Mehr</a><h1>Mantras</h1><button class="primary" data-act="mantra">Eigenes hinzufügen</button><p></p>${CATS.map(c=>`<div class="card"><h2>${c}</h2>${S.mantras.filter(m=>m.cat===c).map(m=>`<div class="item"><div data-act="mantra" data-id="${m.id}">${esc(m.text)}${m.off?'<div class="muted">ausgeschlossen</div>':''}</div><button class="${m.fav?'on':''}" data-act="fav" data-id="${m.id}" aria-label="Favorit">★</button></div>`).join('')}</div>`).join('')}`
 };
 
-function render(){const [name='',id]=location.hash.slice(2).split('/');
+/* ---------- Hintergrundbild ---------- */
+const BG_KEY='lk.bg'; // gilt je Gerät, wird nicht synchronisiert
+const bgOn=()=>{try{return localStorage.getItem(BG_KEY)!=='off'}catch{return true}};
+// Gemischte Reihenfolge je Durchgang: gleich auf allen Geräten, Wiederholung erst wenn alle dran waren
+function shuffled(round){let x=(round*2654435761+12345)>>>0;const rnd=n=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return Math.floor(x/4294967296*n)};
+ const a=BILDER.map((_,i)=>i);for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function bgFor(date=new Date()){const n=BILDER.length,day=Math.round(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/864e5),round=Math.floor(day/n),a=shuffled(round);
+ // Nicht zweimal dasselbe Bild am Übergang zwischen zwei Durchgängen
+ if(n>2&&a[0]===shuffled(round-1)[n-1])[a[0],a[1]]=[a[1],a[0]];
+ return BILDER[a[day%n]]}
+function applyBg(){const on=bgOn()&&BILDER.length>0;document.body.classList.toggle('bg',on);
+ $('#bg').style.backgroundImage=on?`url("${bgFor()}")`:''}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)applyBg()});
+
+function render(){applyBg();const [name='',id]=location.hash.slice(2).split('/');
  $('#view').innerHTML=(views[name]||views[''])(id);
  $('#nav').innerHTML=[['','⌂','Start'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['themes','◎','Themen'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${({theme:'themes',verlauf:'ampel',care:'more',mantras:'more',week:'more'}[name]||name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
- const imp=$('#imp');if(imp)imp.onchange=importData}
+ const imp=$('#imp');if(imp)imp.onchange=importData;
+ const bgt=$('#bgt');if(bgt)bgt.onchange=()=>{try{localStorage.setItem(BG_KEY,bgt.checked?'on':'off')}catch{}applyBg()}}
 
 const actions={
  theme:id=>editTheme(id),habit:id=>editHabit(id),mantra:id=>editMantra(id),energy:(id,kind)=>energySheet(id,kind),reminder:editReminder,
