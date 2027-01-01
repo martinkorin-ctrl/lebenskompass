@@ -1,5 +1,5 @@
 importScripts('bilder.js');
-const CACHE = 'lebenskompass-v15';
+const CACHE = 'lebenskompass-v16';
 const BILD_CACHE = 'lebenskompass-bilder'; // bleibt bei neuen Versionen erhalten
 const FILES = ['./','index.html','styles.css','app.js','bilder.js','config.js','sync.js','manifest.webmanifest','fonts/inter-latin-400-normal.woff2','fonts/inter-latin-500-normal.woff2','fonts/inter-latin-600-normal.woff2','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))
