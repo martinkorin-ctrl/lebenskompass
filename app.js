@@ -272,7 +272,7 @@ const views={
   return `<h1>Wochenrückblick</h1><p class="muted">${nice(from)} – ${nice(to)} · freiwillig, so viel du magst</p><div class="card"><h2>Deine Woche</h2><p>Energie im Schnitt ${avg('energy')}<br>Stimmung im Schnitt ${avg('mood')}</p><p class="muted">Energiebilanz: ${t.word}${S.energy.length?' ('+signed(t.d)+')':''}<br>Gibt Energie: ${names('gibt')}<br>Nimmt Energie: ${names('raubt')}</p><a href="#/ampel">Verlauf ansehen</a></div>
   <div class="card">${q.map(([k,l])=>`<label>${l}</label><textarea rows="3" data-field="review" data-id="${k}">${esc(r[k])}</textarea>`).join('')}</div>
   ${old.map(k=>`<details class="card"><summary>Woche ab ${nice(k)}</summary>${q.map(([f,l])=>S.reviews[k][f]?`<div class="muted">${l}</div><p>${esc(S.reviews[k][f])}</p>`:'').join('')}</details>`).join('')}`},
- more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
+ more:()=>`<h1>Mehr</h1><div class="card"><div class="item"><a href="#/gallery">Hintergrundbilder</a></div><div class="item"><a href="#/design">Design</a></div><div class="item"><a href="#/care">Pause und Selbstfürsorge</a></div><div class="item"><a href="#/mantras">Mantras und Impulse</a></div><div class="item"><a href="#/week">Wochenrückblick</a></div></div>
   <div class="card"><h2>Erinnerungen</h2><p class="muted">${pushStatus()}</p><button class="primary" data-act="push">${S.push.on?'Auf diesem Gerät ausschalten':'Auf diesem Gerät aktivieren'}</button>
   ${S.reminders.map(r=>`<div class="item" data-act="reminder" data-id="${r.id}"><div>${r.title}<div class="muted">${r.on?esc(r.time)+' Uhr':'aus'}</div></div><span>›</span></div>`).join('')}
   <label class="row"><input type="checkbox" data-field="neutral" ${S.push.neutral?'checked':''}> Neutrale Texte (keine Namen von Gewohnheiten an den Server)</label>
@@ -280,12 +280,19 @@ const views={
   ${syncCard()}
   <div class="card"><h2>Darstellung</h2><label class="row"><input type="checkbox" id="bgt" ${bgOn()?'checked':''}> Hintergrundbild (jeden Tag ein anderes)</label></div>
   <div class="card"><h2>Meine Daten</h2><p class="muted">Sichere deine Einträge ab und zu als Datei. Die Datei ist nicht verschlüsselt.</p><div class="row"><button data-act="export">Sichern</button><label class="btn">Wiederherstellen<input type="file" accept=".json" id="imp" hidden></label></div></div>`,
+ gallery:()=>`<a href="#/more">‹ Mehr</a><h1>Hintergrundbilder</h1><div class="card"><div class="gallery">${BILDER.map((bild,i)=>`<figure><img src="${esc(bild)}" alt="Hintergrundbild ${i+1}" loading="lazy"></figure>`).join('')}</div></div>`,
+ design:()=>`<a href="#/more">‹ Mehr</a><h1>Design</h1><div class="card"><h2>Hintergrund-Overlay</h2><p class="muted">Stelle ein, wie stark das Overlay über dem Hintergrundbild sein soll.</p>${[['light','Heller Modus'],['dark','Dunkler Modus']].map(([mode,label])=>`<label for="overlay-${mode}">${label}</label><div class="slide"><input id="overlay-${mode}" type="range" min="0" max="100" step="1" value="${overlayValue(mode)}" data-overlay="${mode}"><output id="overlay-${mode}-value" for="overlay-${mode}">${overlayValue(mode)} %</output></div>`).join('')}<p class="muted">Die Einstellung wird nur auf diesem Gerät gespeichert.</p></div>`,
  mantras:()=>`<a href="#/more">‹ Mehr</a><h1>Mantras</h1><button class="primary" data-act="mantra">Eigenes hinzufügen</button><p></p>${CATS.map(c=>`<div class="card"><h2>${c}</h2>${S.mantras.filter(m=>m.cat===c).map(m=>`<div class="item"><div data-act="mantra" data-id="${m.id}">${esc(m.text)}${m.off?'<div class="muted">ausgeschlossen</div>':''}</div><button class="${m.fav?'on':''}" data-act="fav" data-id="${m.id}" aria-label="Favorit">★</button></div>`).join('')}</div>`).join('')}`
 };
 
 /* ---------- Hintergrundbild ---------- */
 const BG_KEY='lk.bg'; // gilt je Gerät, wird nicht synchronisiert
 const bgOn=()=>{try{return localStorage.getItem(BG_KEY)!=='off'}catch{return true}};
+const OVERLAY_KEY='lk.overlay.';
+const OVERLAY_DEFAULTS={light:25,dark:55};
+function overlayValue(mode){try{const saved=localStorage.getItem(OVERLAY_KEY+mode),value=saved===null?OVERLAY_DEFAULTS[mode]:Number(saved);
+ return Number.isFinite(value)?Math.max(0,Math.min(100,value)):OVERLAY_DEFAULTS[mode]}catch{return OVERLAY_DEFAULTS[mode]}}
+function applyOverlay(mode,value=overlayValue(mode)){document.documentElement.style.setProperty(`--overlay-${mode}`,String(value/100))}
 // Gemischte Reihenfolge je Durchgang: gleich auf allen Geräten, Wiederholung erst wenn alle dran waren
 function shuffled(round){let x=(round*2654435761+12345)>>>0;const rnd=n=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return Math.floor(x/4294967296*n)};
  const a=BILDER.map((_,i)=>i);for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -294,14 +301,17 @@ function bgFor(date=new Date()){const n=BILDER.length,day=Math.round(Date.UTC(da
  if(n>2&&a[0]===shuffled(round-1)[n-1])[a[0],a[1]]=[a[1],a[0]];
  return BILDER[a[day%n]]}
 function applyBg(){const on=bgOn()&&BILDER.length>0;document.body.classList.toggle('bg',on);
+ applyOverlay('light');applyOverlay('dark');
  $('#bg').style.backgroundImage=on?`url("${bgFor()}")`:''}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)applyBg()});
 
 function render(){applyBg();const [name='',id]=location.hash.slice(2).split('/');
  $('#view').innerHTML=(views[name]||views[''])(id);
- $('#nav').innerHTML=[['','⌂','Start'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['themes','◎','Themen'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${({theme:'themes',verlauf:'ampel',care:'more',mantras:'more',week:'more'}[name]||name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
+ $('#nav').innerHTML=[['','⌂','Start'],['habits','✓','Habits'],['ampel','<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/></svg>','Ampel'],['themes','◎','Themen'],['mood','◔','Energie'],['more','⋯','Mehr']].map(([k,i,l])=>`<a href="#/${k}" class="${({theme:'themes',verlauf:'ampel',care:'more',gallery:'more',design:'more',mantras:'more',week:'more'}[name]||name)===k?'on':''}"><span>${i}</span>${l}</a>`).join('');
  const imp=$('#imp');if(imp)imp.onchange=importData;
- const bgt=$('#bgt');if(bgt)bgt.onchange=()=>{try{localStorage.setItem(BG_KEY,bgt.checked?'on':'off')}catch{}applyBg()}}
+ const bgt=$('#bgt');if(bgt)bgt.onchange=()=>{try{localStorage.setItem(BG_KEY,bgt.checked?'on':'off')}catch{}applyBg()};
+ for(const mode of ['light','dark']){const slider=$(`#overlay-${mode}`);if(slider){slider.oninput=()=>{applyOverlay(mode,+slider.value);$(`#overlay-${mode}-value`).textContent=`${slider.value} %`};
+  slider.onchange=()=>{try{localStorage.setItem(OVERLAY_KEY+mode,slider.value)}catch{alert('Die Overlay-Einstellung konnte nicht gespeichert werden.')}}}}}
 
 const actions={
  theme:id=>editTheme(id),habit:id=>editHabit(id),mantra:id=>editMantra(id),energy:(id,kind)=>energySheet(id,kind),reminder:editReminder,
