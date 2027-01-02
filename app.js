@@ -280,14 +280,17 @@ const views={
   ${syncCard()}
   <div class="card"><h2>Darstellung</h2><label class="row"><input type="checkbox" id="bgt" ${bgOn()?'checked':''}> Hintergrundbild (jeden Tag ein anderes)</label></div>
   <div class="card"><h2>Meine Daten</h2><p class="muted">Sichere deine Einträge ab und zu als Datei. Die Datei ist nicht verschlüsselt.</p><div class="row"><button data-act="export">Sichern</button><label class="btn">Wiederherstellen<input type="file" accept=".json" id="imp" hidden></label></div></div>`,
- gallery:()=>`<a href="#/more">‹ Mehr</a><h1>Hintergrundbilder</h1><div class="card"><div class="gallery">${BILDER.map((bild,i)=>`<figure><img src="${esc(bild)}" alt="Hintergrundbild ${i+1}" loading="lazy"></figure>`).join('')}</div></div>`,
+ gallery:()=>{const selected=selectedBg();return `<a href="#/more">‹ Mehr</a><h1>Hintergrundbilder</h1><p class="muted">Tippe ein Bild an, um es heute als Hintergrund zu verwenden. Morgen wechselt es wieder automatisch.</p><div class="card"><div class="gallery">${BILDER.map((bild,i)=>`<button class="gallery-pick ${selected===bild?'on':''}" data-act="selectBg" data-id="${i}" aria-pressed="${selected===bild}" aria-label="Hintergrundbild ${i+1} für heute auswählen"><img src="${esc(bild)}" alt="" loading="lazy"><span>${selected===bild?'Heute ausgewählt':'Für heute auswählen'}</span></button>`).join('')}</div></div>`},
  design:()=>`<a href="#/more">‹ Mehr</a><h1>Design</h1><div class="card"><h2>Hintergrund-Overlay</h2><p class="muted">Stelle ein, wie stark das Overlay über dem Hintergrundbild sein soll.</p>${[['light','Heller Modus'],['dark','Dunkler Modus']].map(([mode,label])=>`<label for="overlay-${mode}">${label}</label><div class="slide"><input id="overlay-${mode}" type="range" min="0" max="100" step="1" value="${overlayValue(mode)}" data-overlay="${mode}"><output id="overlay-${mode}-value" for="overlay-${mode}">${overlayValue(mode)} %</output></div>`).join('')}<p class="muted">Die Einstellung wird nur auf diesem Gerät gespeichert.</p></div>`,
  mantras:()=>`<a href="#/more">‹ Mehr</a><h1>Mantras</h1><button class="primary" data-act="mantra">Eigenes hinzufügen</button><p></p>${CATS.map(c=>`<div class="card"><h2>${c}</h2>${S.mantras.filter(m=>m.cat===c).map(m=>`<div class="item"><div data-act="mantra" data-id="${m.id}">${esc(m.text)}${m.off?'<div class="muted">ausgeschlossen</div>':''}</div><button class="${m.fav?'on':''}" data-act="fav" data-id="${m.id}" aria-label="Favorit">★</button></div>`).join('')}</div>`).join('')}`
 };
 
 /* ---------- Hintergrundbild ---------- */
 const BG_KEY='lk.bg'; // gilt je Gerät, wird nicht synchronisiert
+const BG_SELECTION_KEY='lk.bg.selection';
 const bgOn=()=>{try{return localStorage.getItem(BG_KEY)!=='off'}catch{return true}};
+function selectedBg(){try{const selected=JSON.parse(localStorage.getItem(BG_SELECTION_KEY));
+ return selected?.date===iso()&&BILDER.includes(selected.image)?selected.image:''}catch{return ''}}
 const OVERLAY_KEY='lk.overlay.';
 const OVERLAY_DEFAULTS={light:25,dark:55};
 function overlayValue(mode){try{const saved=localStorage.getItem(OVERLAY_KEY+mode),value=saved===null?OVERLAY_DEFAULTS[mode]:Number(saved);
@@ -302,7 +305,7 @@ function bgFor(date=new Date()){const n=BILDER.length,day=Math.round(Date.UTC(da
  return BILDER[a[day%n]]}
 function applyBg(){const on=bgOn()&&BILDER.length>0;document.body.classList.toggle('bg',on);
  applyOverlay('light');applyOverlay('dark');
- $('#bg').style.backgroundImage=on?`url("${bgFor()}")`:''}
+ $('#bg').style.backgroundImage=on?`url("${selectedBg()||bgFor()}")`:''}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)applyBg()});
 
 function render(){applyBg();const [name='',id]=location.hash.slice(2).split('/');
@@ -336,6 +339,9 @@ const actions={
  note:id=>{const text=$('#note').value.trim();if(text)(S.themes.find(t=>t.id===id).notes??=[]).push({id:uid(),at:Date.now(),date:iso(),text})},
  addCare:()=>{const text=prompt('Was tut dir gut?')?.trim();if(text)S.selfcare.push({id:uid(),text})},
  delCare:id=>{if(confirm('Löschen?'))remove('selfcare',id)},
+ selectBg:id=>{const image=BILDER[Number(id)];if(!image)return alert('Dieses Hintergrundbild gibt es nicht mehr.');
+  try{localStorage.setItem(BG_SELECTION_KEY,JSON.stringify({date:iso(),image}));localStorage.setItem(BG_KEY,'on')}
+  catch{alert('Das Hintergrundbild konnte nicht gespeichert werden.');return}render()},
  
  breathe:()=>{const d=$('#dlg');d.innerHTML='<div style="text-align:center"><div class="breath"></div><p>Wenn der Kreis wächst, atme ein.<br>Wenn er schrumpft, atme aus.</p><button id="x">Fertig</button></div>';d.querySelector('#x').onclick=()=>d.close();d.showModal()},
  export:()=>{const {push,meta,...data}=S,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`lebenskompass-${iso()}.json`;a.click()},
@@ -343,7 +349,7 @@ const actions={
  push:togglePush,test:()=>api('test').then(()=>alert('Gesendet.')).catch(e=>alert(e.message))
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const {act,id,v}=el.dataset;
- if(['theme','habit','calendar','mantra','energy','reminder','point','breathe','export','push','test','login','register','syncNow','logout'].includes(act))return actions[act](id,v);
+ if(['theme','habit','calendar','mantra','energy','reminder','point','breathe','export','push','test','login','register','syncNow','logout','selectBg'].includes(act))return actions[act](id,v);
  actions[act](id,v);save();render();if(act==='pause')syncPush()});
 document.addEventListener('input',e=>{const f=e.target.dataset.field;if(!f)return;const v=e.target.value;
  if(f==='intention'||f==='evening')day()[f]=v;

@@ -86,8 +86,10 @@ button.add{width:100%;text-align:left;background:transparent;color:var(--muted);
 dialog.sheet{margin:auto auto 0;width:min(560px,100vw);max-width:100vw;max-height:92vh;border-radius:24px 24px 0 0;padding:22px 24px calc(22px + env(safe-area-inset-bottom))}
 h2.title{font-size:20px;text-transform:none;letter-spacing:0;color:var(--text)}
 .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.gallery figure{margin:0;overflow:hidden;border-radius:10px}
-.gallery img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+button.gallery-pick{width:100%;padding:6px;text-align:left;border:2px solid transparent}
+button.gallery-pick.on{border-color:var(--acc)}
+.gallery-pick img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.gallery-pick span{display:block;margin-top:4px;font-size:.82rem}
 /* Hintergrundbild mit Klarglas-Kacheln */
 #bg{display:none}
 body.bg #bg{display:block;position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;background-size:cover;background-position:center}
